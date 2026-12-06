@@ -19,7 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Scope: The software and tests are distributed under MIT. The README, guides,
-hardware designs (including OpenSCAD and STL), project icon and illustrations
-are instead distributed under CC BY 4.0. See LICENSES/CC-BY-4.0.txt.

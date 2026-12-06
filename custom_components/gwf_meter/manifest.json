@@ -1,6 +1,9 @@
 {
   "domain": "gwf_meter",
   "name": "GWF Water Meter",
+  "categories": [
+    "water.meters_leak_detection"
+  ],
   "codeowners": [
     "@cloakedch"
   ],

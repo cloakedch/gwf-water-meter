@@ -1,6 +1,6 @@
 # Home Assistant
 
-The integration provides English and German translations for setup, options, entity names, actions and validation messages. Home Assistant handles language selection. Shared notifications use the system language. ESPHome firmware labels and external statistic names are independent of the user profile. Custom entity names take precedence.
+The integration provides English and German translations for setup, options, entity names, actions and validation messages. Setup and action labels follow the user interface language. Home Assistant uses its system language when creating entity names. Shared notifications also use the system language. ESPHome firmware labels and external statistic names are independent of the user profile. Custom entity names take precedence.
 
 ## Install
 
