@@ -19,6 +19,10 @@ All STLs are in millimetres and already oriented. Start at 100% scale with PETG,
 
 ## Sensor
 
+<a href="img/strap-and-cable.jpg"><img src="img/strap-and-cable.jpg" width="420" alt="Oblique view of the narrow sensor case, the strap threaded through its white guides, and the black-sleeved cable leading to the larger Feather case."></a>
+
+The cable leaves the end of the sensor housing and follows the strap to the Feather. The blue lid is clear to swing open for a manual reading. *Photo by cloakedch, [CC BY 4.0](../LICENSES/CC-BY-4.0.txt).*
+
 1. Hold the sensor base against the marked part of the grey ring. Its concave back follows the plastic. Rest the chamfered lower edge on the brass shoulder. The 39 mm long edge runs horizontally around the ring; the small cable exit faces up.
 2. Open and close the meter lid. The sensor shell rises about 8.6 mm above the reference ring. Try the alternative base or another location if the lid touches it.
 3. Plug the 200 mm cable into either socket on the MMC5603. Set the PCB onto its supports with the components facing the removable lid. Two diagonal pins locate the board. Route the wires through the exit, leaving the connector inside.
