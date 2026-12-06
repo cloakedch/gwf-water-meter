@@ -13,4 +13,4 @@ For a development instance, copy or symlink the integration directory into the t
 
 ## Releases
 
-Keep the manifest version and GitHub release tag aligned. Run the model suite, Home Assistant smoke test, Hassfest and HACS validation. Publish a full release from the tested commit. The Marketplace installs only the integration directory; the CAD, instructions and ESPHome source stay in GitHub. See the [official publishing guide](https://contributors.home-assistant.io/marketplace/guides/integrations/).
+Use a lowercase `v` prefix for every Git tag and GitHub release title (for example, `v1.2.1`). The integration manifest contains the matching numeric version (`1.2.1`). Run the model suite, Home Assistant smoke test, Hassfest and HACS validation. Publish a full release from the tested commit. The Marketplace installs only the integration directory; the CAD, instructions and ESPHome source stay in GitHub. See the [official publishing guide](https://contributors.home-assistant.io/marketplace/guides/integrations/).
