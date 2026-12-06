@@ -6,7 +6,7 @@ Read a mechanical **GWF MTK3coder MP** without opening the meter. A strap holds 
 
 | Build or use it | Where to start |
 | --- | --- |
-| Check compatibility and order parts | [DigiKey shopping list](docs/parts.md) · [Importable CSV](hardware/digikey.csv) |
+| Check compatibility and order parts | [DigiKey shopping list](docs/parts.md) · [DigiKey CSV](hardware/digikey.csv) · [Optional AccuSwiss 500 mAh backup battery, part 25487](https://www.accuswiss.ch/en/Akku-902030-092030-3.7V-500mAh-Li-Polymer-JST-PH-2.00mm-Stecker/25487) |
 | Print the housings and fit them | [Mounting and printing guide](docs/mounting.md) · [Six STL files](hardware/stl) · [Editable OpenSCAD model](hardware/enclosures.scad) |
 | Flash and calibrate the reader | [Setup and calibration](docs/setup.md) · [ESPHome firmware](esphome/water-meter.yaml) |
 | Install and use the integration | [Marketplace installation and operation](docs/home-assistant.md) |
