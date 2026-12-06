@@ -2,7 +2,13 @@
 
 Read a mechanical **GWF MTK3coder MP** without opening the meter. A strap holds a three-axis magnetometer against the register. An ESP32 Feather counts field cycles locally and sends cumulative pulses to Home Assistant over Wi-Fi. Manual dial readings correct the historical volume and cost totals.
 
-![Sensor position, brass support and utility reading head](docs/img/mounting.svg)
+## Is this your meter?
+
+<a href="docs/img/gwf-mtk3coder-mp.jpg"><img src="docs/img/gwf-mtk3coder-mp.jpg" width="480" alt="Tested GWF MTK3coder MP with its blue lid open. The model name is printed on the lower left rim. The reading and serial number are covered."></a>
+
+Look for **MTK3coder MP** on the lower left rim and **GWF**, **MultiProtocol**, **IEC** and **M-Bus** on the dial. This is the meter used to test the project. On a similar-looking meter, check the ring dimensions and test for a repeating magnetic signal during water use before printing. [Mounting and signal checks](docs/mounting.md#check-the-meter-before-printing)
+
+*Photo by cloakedch, [CC BY 4.0](LICENSES/CC-BY-4.0.txt).*
 
 | Build or use it | Where to start |
 | --- | --- |
@@ -15,6 +21,8 @@ Read a mechanical **GWF MTK3coder MP** without opening the meter. A strap holds 
 The Home Assistant integration includes English and German UI translations.
 
 ## Before you print
+
+![Sensor position, brass support and utility reading head](docs/img/mounting.svg)
 
 The mount was designed for a **72 mm circular plastic register**, **15 mm** of exposed ring height and a brass shoulder projecting about **7 mm**. Measure the round section away from the projecting utility reading head. Hold a magnetometer against the ring and compare still water with slow and fast draws. Mounting position affects the thresholds. Other meters marked “GWF” may have different geometry or no usable signal.
 
