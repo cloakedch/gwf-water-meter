@@ -1,0 +1,38 @@
+ablesung_speichern:
+  fields:
+    stand:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 999999.99999
+          step: any
+          mode: box
+          unit_of_measurement: m³
+    zeitpunkt:
+      selector:
+        datetime: null
+    ersetzen:
+      selector:
+        boolean: null
+verlauf:
+  fields:
+    von:
+      required: true
+      selector:
+        datetime: null
+    bis:
+      required: true
+      selector:
+        datetime: null
+    limit:
+      default: 1000
+      selector:
+        number:
+          min: 1
+          max: 5000
+          mode: box
+    nur_ablesungen:
+      default: false
+      selector:
+        boolean: null

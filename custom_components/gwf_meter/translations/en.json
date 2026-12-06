@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GWF Water Meter",
+        "description": "Select Water pulse data from the installed ESPHome reader.",
+        "data": {
+          "source": "Water pulse data"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This water meter is already configured."
+    },
+    "error": {
+      "invalid_source": "Select the text sensor that reports a boot ID and two pulse counters separated by colons."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GWF Water Meter",
+        "menu_options": {
+          "protokoll": "Reading journal and corrections",
+          "tarif": "Tariff with effective date"
+        }
+      },
+      "protokoll": {
+        "title": "Reading journal",
+        "description": "Select a reading to edit it. A negative deviation means the reader underestimated consumption. Rows show the dial reading, the estimate (≈), and the difference in litres and percent. Use ◀ for older readings and ▶ for newer ones.",
+        "data": {
+          "zeile": "Saved readings"
+        }
+      },
+      "korrigieren": {
+        "title": "Correct a reading",
+        "description": "{info}\n\nSaving recalculates the affected water and cost statistics.",
+        "data": {
+          "stand": "Mechanical reading in m³"
+        }
+      },
+      "tarif": {
+        "title": "Tariff with effective date",
+        "description": "The price applies from local midnight until the next tariff change. Saving a price for the same instant replaces it.",
+        "data": {
+          "datum": "Effective from",
+          "preis": "Combined water and wastewater price"
+        }
+      }
+    },
+    "error": {
+      "failed": "Could not save this change.",
+      "invalid_tariff": "Invalid water tariff.",
+      "invalid_reading": "Invalid reading or timestamp.",
+      "no_sample": "No valid pulse sample is available at this time.",
+      "reading_changed": "This reading has changed. Reopen the journal.",
+      "reading_exists": "A reading already exists at this time. Select Replace to edit it.",
+      "reading_order": "The reading must be between the adjacent meter readings.",
+      "invalid_range": "Invalid time range or page size."
+    },
+    "abort": {
+      "empty_journal": "No readings have been saved yet."
+    }
+  },
+  "services": {
+    "ablesung_speichern": {
+      "name": "Save meter reading",
+      "description": "Match a mechanical reading to the recorded pulse count.",
+      "fields": {
+        "stand": {
+          "name": "Meter reading",
+          "description": "Meter reading."
+        },
+        "zeitpunkt": {
+          "name": "Reading time (defaults to now)",
+          "description": "Reading time (defaults to now)."
+        },
+        "ersetzen": {
+          "name": "Replace an existing reading at this time",
+          "description": "Replace an existing reading at this time."
+        }
+      }
+    },
+    "verlauf": {
+      "name": "Get corrected history",
+      "description": "Return archived pulse counts and reconciled volumes.",
+      "fields": {
+        "von": {
+          "name": "From",
+          "description": "From."
+        },
+        "bis": {
+          "name": "To",
+          "description": "To."
+        },
+        "limit": {
+          "name": "Maximum samples",
+          "description": "Maximum samples."
+        },
+        "nur_ablesungen": {
+          "name": "Only manual readings",
+          "description": "Only manual readings."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_reading": {
+        "name": "Meter reading"
+      },
+      "reading_deviation": {
+        "name": "Reading deviation"
+      },
+      "reading_deviation_percent": {
+        "name": "Reading deviation percentage"
+      },
+      "water_flow": {
+        "name": "Water flow"
+      },
+      "calibration_factor": {
+        "name": "Calibration factor"
+      }
+    },
+    "number": {
+      "enter_meter_reading": {
+        "name": "Enter meter reading"
+      },
+      "water_tariff": {
+        "name": "Water tariff"
+      }
+    },
+    "button": {
+      "save_reading": {
+        "name": "Save reading"
+      }
+    },
+    "binary_sensor": {
+      "continuous_use": {
+        "name": "Continuous water use"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_tariff": {
+      "message": "Invalid water tariff."
+    },
+    "invalid_reading": {
+      "message": "Invalid reading or timestamp."
+    },
+    "no_sample": {
+      "message": "No valid pulse sample is available at this time."
+    },
+    "reading_changed": {
+      "message": "This reading has changed. Reopen the journal."
+    },
+    "reading_exists": {
+      "message": "A reading already exists at this time. Select Replace to edit it."
+    },
+    "reading_order": {
+      "message": "The reading must be between the adjacent meter readings."
+    },
+    "invalid_range": {
+      "message": "Invalid time range or page size."
+    },
+    "enter_reading": {
+      "message": "Enter the mechanical meter reading first."
+    },
+    "invalid_time": {
+      "message": "Enter an ISO 8601 timestamp."
+    },
+    "offset_required": {
+      "message": "Include the UTC offset during a daylight-saving transition."
+    },
+    "setup_required": {
+      "message": "Set up GWF Water Meter first."
+    }
+  },
+  "selector": {
+    "journal": {
+      "options": {
+        "older": "Older readings",
+        "newer": "Newer readings"
+      }
+    }
+  },
+  "issues": {
+    "continuous_use": {
+      "title": "Continuous water use detected",
+      "description": "Water pulses have continued for two hours with no gap longer than one minute. Check whether water is being used intentionally."
+    }
+  }
+}

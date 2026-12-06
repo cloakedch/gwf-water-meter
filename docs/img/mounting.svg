@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 470" role="img" aria-labelledby="title desc">
+<title id="title">Mounting the magnetic water meter reader</title>
+<desc id="desc">Top and side views. The sensor sits tangential to the grey register, on the brass shoulder. Its cable exits upwards. The projecting utility coupler stays accessible.</desc>
+<rect width="1080" height="470" rx="16" fill="#f5f7f4"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" fill="#17383c">
+<text x="38" y="46" font-size="26" font-weight="bold">Where the reader sits</text>
+<text x="38" y="78" font-size="16">Reference geometry for a 72 mm register. Schematic views, not printing templates.</text>
+<path d="M530 105v327" stroke="#bfceca"/>
+<g font-size="17" font-weight="bold"><text x="38" y="127">Top view</text><text x="559" y="127">Side view at the sensor</text></g>
+<g transform="translate(190 282)">
+<circle r="103" fill="#bc985b"/><circle r="87" fill="#aab4b4"/><circle r="72" fill="#e3ebea" stroke="#688388" stroke-width="2"/>
+<rect x="-48" y="-22" width="96" height="29" rx="5" fill="#41545a"/><path d="M-35-16v16m15-16v16m15-16v16m15-16v16m15-16v16" stroke="#d6e0dd" stroke-width="6"/>
+<rect x="-25" y="-110" width="45" height="35" rx="8" fill="#316989"/><circle cx="-3" cy="-100" r="12" fill="#558caf"/>
+<path d="M78-38q13 37 0 76l28 1q8-40 0-80z" fill="#186f75" stroke="#094c52" stroke-width="2"/>
+<path d="M-81-30a87 87 0 0 0 120 109M52-71q23 16 27 31M88-37q5 38 0 74" fill="none" stroke="#775a88" stroke-width="6"/>
+</g>
+<g fill="none" stroke="#476366" stroke-width="1.6"><path d="M209 171l27-22h88"/><path d="M295 282h32"/><path d="M150 361l-25 37H43"/></g>
+<g font-size="15"><text x="329" y="152">Utility coupler</text><text x="331" y="279">Sensor housing</text><text x="331" y="299">long edge around ring</text><text x="40" y="421">Hook-and-loop strap</text></g>
+<path d="M580 309h172q9 0 15 13l8 20 13 34H580z" fill="#ba985c"/><rect x="580" y="224" width="163" height="85" fill="#bcc6c5"/><path d="M580 207h155q8 0 8 8v10H580" fill="#38758d"/>
+<rect x="744" y="182" width="62" height="127" rx="6" fill="#186f75"/><rect x="755" y="200" width="6" height="86" rx="2" fill="#b2d3a8"/>
+<path d="M779 185v-16q0-15 16-15h23" fill="none" stroke="#344f56" stroke-width="6"/><path d="M804 247h10v34h-10" fill="#775a88"/>
+<g fill="none" stroke="#476366" stroke-width="1.6"><path d="M817 154h24"/><path d="M814 264h27"/><path d="M760 311l38 27h43"/><path d="M573 225h-8v83h8"/></g>
+<g font-size="15"><text x="847" y="159">Cable exits upwards</text><text x="847" y="267">Strap over the lid</text><text x="847" y="335">Base rests on the</text><text x="847" y="355">brass shoulder</text><text x="590" y="280">15 mm ring</text><text x="587" y="408">Allow about 7 mm for the projecting brass shoulder.</text></g>
+</g></svg>

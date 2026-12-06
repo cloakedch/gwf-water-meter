@@ -1,0 +1,26 @@
+# Home Assistant
+
+The integration provides English and German translations for setup, options, entity names, actions and validation messages. Home Assistant handles language selection. Shared notifications use the system language. ESPHome firmware labels and external statistic names are independent of the user profile. Custom entity names take precedence.
+
+## Install
+
+1. Open the [Marketplace repository](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cloakedch&repository=gwf-water-meter&category=integration). Alternatively use **Settings → Marketplace → Custom repositories**, enter `https://github.com/cloakedch/gwf-water-meter` and select **Integration**. Home Assistant may ask you to connect GitHub to add a custom repository.
+2. Download the release and follow the restart prompt if shown. Under **Settings → Devices & services → Add integration**, select **GWF Water Meter**. Select the ESPHome **Water pulse data** sensor. Its format is `boot_id:counter_at_boot:pulses_since_boot`. Existing readers may retain their earlier entity names.
+3. With the dial stationary for at least 20 seconds, enter the absolute dial reading in m³ in **Enter meter reading**. Press **Save reading** while the dial is still. Enter whole cubic metres and decimal litres together, e.g. 10.120 m³ for ten cubic metres and 120 litres.
+4. After the first completed hour, select **GWF corrected water consumption** (`gwf_meter:wasser`) for water in the Energy dashboard. Choose the existing total cost statistic **GWF corrected water cost** (`gwf_meter:wasserkosten`) and optionally **Water flow** in L/min. Configure the physical meter once to avoid double counting.
+
+## Readings, flow and prices
+
+The live estimate starts at 31.4 pulses/L. Subsequent readings set the overall factor using the first and latest pulse and dial differences. Between two manual readings, each archived pulse increment receives its share of the measured volume. For example, 25% of the pulses between two readings 200 L apart represents 50 L. Home Assistant's Energy dashboard uses the corrected hourly totals. The ordinary live-entity history retains the value displayed at the time.
+
+Enter a new dial value to see the signed deviation in litres and as a percentage of mechanical consumption since the previous reference. **Save reading** commits it. Open **Configure → Reading journal and corrections** to edit a stored entry. The original estimate for that entry remains available when it was recorded by a version supporting the journal.
+
+**Water tariff** saves an immediate change in CHF/m³. Include both volumetric water and wastewater charges when appropriate. The initial value is 3.20 CHF/m³; set your own tariff. To backdate or schedule a change use **Configure → Tariff with effective date**. The date starts at local midnight. Fixed fees are outside this calculation.
+
+**Water flow** averages the last minute. A sustained-use notification requires two hours of pulses with gaps no longer than one minute. Connectivity interruptions restart that observation. The Feather's battery sensor reports volts; the battery is optional.
+
+## Outages and backup
+
+The working archive is `/config/gwf_wasser.sqlite3`. Include it in a Home Assistant configuration backup. Changes to the integration folder do not replace the archive. If the Feather stays powered through a Wi-Fi or Core outage, its next packet includes the missed count. Exact timing within the gap is unavailable. Pulses spanning several hours are assigned to the reconnection hour. If the Feather also loses power, increments since its most recent flash checkpoint can be lost. The default flash interval is five minutes.
+
+If a mechanical reading has advanced while the pulse counter has not, the integration accounts for the volume at the confirming reading and marks the gap. The service for corrected history supports time ranges and pagination, including manual readings only. Never publish a live archive or your ESPHome secrets when reporting an issue.

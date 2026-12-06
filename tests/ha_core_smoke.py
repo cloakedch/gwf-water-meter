@@ -1,0 +1,229 @@
+import asyncio
+import logging
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components.recorder import get_instance
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.recorder import async_initialize_recorder
+from homeassistant.setup import async_setup_component
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = "sensor.feather_impulsdaten"
+
+
+async def main(folder, restarting=False):
+    cfg = Path(folder)
+    if not restarting:
+        (cfg / "custom_components").symlink_to(
+            ROOT / "custom_components", target_is_directory=True
+        )
+    sys.path.insert(0, str(cfg))
+    hass = HomeAssistant(str(cfg))
+    conf = {
+        "homeassistant": {"country": "CH", "time_zone": "Europe/Zurich"},
+        "recorder": {},
+    }
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, conf)
+    assert await bootstrap.async_load_base_functionality(hass)
+    async_initialize_recorder(hass)
+    assert await async_setup_component(hass, "homeassistant", conf)
+    assert await async_setup_component(hass, "recorder", conf)
+    if restarting:
+        assert await async_setup_component(hass, "gwf_meter", conf)
+        await hass.async_start()
+        try:
+            await hass.async_block_till_done()
+            (entry,) = hass.config_entries.async_entries("gwf_meter")
+            assert entry.runtime_data.view["readings"] == 4
+            assert entry.runtime_data.view["price"] == 4.2
+            assert entry.runtime_data.view["pulses"] == 6200
+            assert not entry.runtime_data.view["online"]
+            hass.states.async_set(SOURCE, "b2345678:6100:8")
+            await hass.async_block_till_done()
+            assert entry.runtime_data.view["pulses"] == 6208
+            print(
+                "PASS: cold HA restart plus Feather reboot with older flash checkpoint.",
+                flush=True,
+            )
+        finally:
+            await hass.async_stop()
+        return
+    await hass.async_start()
+    try:
+        result = await hass.config_entries.flow.async_init(
+            "gwf_meter", context={"source": "user"}
+        )
+        assert result["type"] == "form", result
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"source": SOURCE}
+        )
+        assert result["type"] == "create_entry", result
+        await hass.async_block_till_done()
+        entry = result["result"]
+        assert entry.state.value == "loaded", entry
+        meter = entry.runtime_data
+        print("Loaded", entry.state, flush=True)
+        from homeassistant.helpers.translation import async_get_translations
+
+        for language, reading_name, save_label in (
+            ("en", "Meter reading", "Save meter reading"),
+            ("de", "Zählerstand", "Ablesung speichern"),
+        ):
+            entity_labels = await async_get_translations(
+                hass, language, "entity", {"gwf_meter"}
+            )
+            actions = await async_get_translations(
+                hass, language, "services", {"gwf_meter"}
+            )
+            assert (
+                entity_labels["component.gwf_meter.entity.sensor.meter_reading.name"]
+                == reading_name
+            )
+            assert (
+                actions["component.gwf_meter.services.ablesung_speichern.name"]
+                == save_label
+            )
+
+        # Seed a previous day using the same archive input format as live ESPHome.
+        import custom_components.gwf_meter as gwf
+
+        H = 3600000
+        start = (gwf.now_ms() // H - 5) * H
+
+        def iso(t):
+            return datetime.fromtimestamp(t / 1000, UTC).isoformat()
+
+        def seed():
+            for n, count in enumerate([0, 1000, 3000, 6000, 6100]):
+                meter.archive.ingest(start + n * H + 500, "a2345678:0:" + str(count))
+
+        await meter.job(seed)
+        call = hass.services.async_call
+
+        async def anchor(t, v, replace=False):
+            await call(
+                "gwf_meter",
+                "ablesung_speichern",
+                {"zeitpunkt": iso(t), "stand": v, "ersetzen": replace},
+                blocking=True,
+            )
+
+        await anchor(start + 1000, 120.049)
+        await anchor(start + 3 * H + 1000, 120.249)
+
+        async def hour_data():
+            from sqlalchemy import text
+
+            def query():
+                with get_instance(hass).engine.connect() as connection:
+                    return connection.execute(
+                        text(
+                            "select m.statistic_id, s.start_ts, s.sum, s.state from statistics s join statistics_meta m on s.metadata_id=m.id where m.source='gwf_meter' order by m.statistic_id,s.start_ts"
+                        )
+                    ).all()
+
+            return await get_instance(hass).async_add_executor_job(query)
+
+        before = await hour_data()
+        assert len(before) == 12, before
+        factor = 6000 / 200
+        assert abs(meter.view["factor"] - factor) < 0.000001, meter.view
+        await anchor(start + H + 1000, 120.109)
+        after = await hour_data()
+        assert len(after) == len(before) and before != after, (before, after)
+        vals = {int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:wasser"}
+        costs = {
+            int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:wasserkosten"
+        }
+        assert (
+            abs(vals[start + H] - 0.06) < 1e-8
+            and abs(vals[start + 3 * H] - 0.200) < 1e-8
+        ), vals
+        assert abs(costs[start + 3 * H] - 0.64) < 1e-8, costs
+        assert abs(meter.view["factor"] - factor) < 0.000001, meter.view
+        history = await call(
+            "gwf_meter",
+            "verlauf",
+            {"von": iso(start), "bis": iso(start + 5 * H)},
+            blocking=True,
+            return_response=True,
+        )
+        assert len(history["punkte"]) == 8, history
+        hass.states.async_set(SOURCE, "a2345678:0:6200")
+        await hass.async_block_till_done()
+        ids = [i for i in hass.states.async_entity_ids() if "gwf" in i]
+        number = next(i for i in ids if i.endswith("_enter_meter_reading"))
+        price = next(i for i in ids if i.endswith("_water_tariff"))
+        price_state = hass.states.get(price)
+        assert (
+            float(price_state.state) == 3.2
+            and price_state.attributes["unit_of_measurement"] == "CHF/m³"
+        )
+        await call(
+            "number", "set_value", {"entity_id": price, "value": 4.2}, blocking=True
+        )
+        assert float(hass.states.get(price).state) == 4.2
+        button = next(i for i in ids if i.startswith("button."))
+        await call(
+            "number", "set_value", {"entity_id": number, "value": 120.26}, blocking=True
+        )
+        preview_l = next(i for i in ids if i.endswith("reading_deviation"))
+        preview_pct = next(i for i in ids if i.endswith("reading_deviation_percentage"))
+        assert hass.states.get(preview_l).state not in ("unknown", "unavailable")
+        assert hass.states.get(preview_pct).state not in ("unknown", "unavailable")
+        await call("button", "press", {"entity_id": button}, blocking=True)
+        assert meter.view["readings"] == 4, meter.view
+        options = hass.config_entries.options
+
+        async def menu(key):
+            form = await options.async_init(entry.entry_id)
+            return await options.async_configure(form["flow_id"], {"next_step_id": key})
+
+        journal = await menu("protokoll")
+        choices = next(iter(journal["data_schema"].schema.values())).config["options"]
+        assert len(choices) == 4 and "≈" in choices[0]["label"], choices
+        edit = await options.async_configure(
+            journal["flow_id"], {"zeile": choices[0]["value"]}
+        )
+        assert edit["step_id"] == "korrigieren", edit
+        saved = await options.async_configure(edit["flow_id"], {"stand": 120.2601})
+        assert saved["type"] == "create_entry", saved
+        tariff = await menu("tarif")
+        saved = await options.async_configure(
+            tariff["flow_id"], {"datum": "2020-01-01", "preis": 3.0}
+        )
+        assert saved["type"] == "create_entry" and meter.view["price"] == 4.2
+        changed_costs = await hour_data()
+        latest = max(
+            (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:wasserkosten"
+        )[1]
+        assert latest < max(costs.values())
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert (
+            entry.runtime_data.view["readings"] == 4
+            and entry.runtime_data.view["pulses"] == 6200
+        ), entry.runtime_data.view
+        print(
+            "PASS: setup, manual UI and dated action, archive query, historical water/cost upserts and restart.",
+            flush=True,
+        )
+    finally:
+        await hass.async_stop()
+
+
+logging.basicConfig(level=logging.WARNING)
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        asyncio.run(main(sys.argv[1], restarting=True))
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            asyncio.run(main(folder))
+            subprocess.run([sys.executable, __file__, folder], check=True, timeout=60)

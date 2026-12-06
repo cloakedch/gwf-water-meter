@@ -1,2 +1,34 @@
-# gwf-water-meter
-GWF MTK3coder MP mit MMC5603 und ESPHome auslesen: Home-Assistant-Integration, kalibrierte Wasserstatistik und 3D-druckbare Gehäuse.
+# GWF Water Meter
+
+Read a mechanical **GWF MTK3coder MP** without opening the meter. A strap holds a three-axis magnetometer against the register. An ESP32 Feather counts field cycles locally and sends cumulative pulses to Home Assistant over Wi-Fi. Manual dial readings correct the historical volume and cost totals.
+
+![Sensor position, brass support and utility reading head](docs/img/mounting.svg)
+
+| Build or use it | Where to start |
+| --- | --- |
+| Check compatibility and order parts | [DigiKey shopping list](docs/parts.md) · [Importable CSV](hardware/digikey.csv) |
+| Print the housings and fit them | [Mounting and printing guide](docs/mounting.md) · [Six STL files](hardware/stl) · [Editable OpenSCAD model](hardware/enclosures.scad) |
+| Flash and calibrate the reader | [Setup and calibration](docs/setup.md) · [ESPHome firmware](esphome/water-meter.yaml) |
+| Install and use the integration | [Marketplace installation and operation](docs/home-assistant.md) |
+| Maintain or develop the integration | [Development and switching installation methods](docs/development.md) |
+
+The Home Assistant integration includes English and German UI translations.
+
+## Before you print
+
+The mount was designed for a **72 mm circular plastic register**, **15 mm** of exposed ring height and a brass shoulder projecting about **7 mm**. Measure the round section away from the projecting utility reading head. Hold a magnetometer against the ring and compare still water with slow and fast draws. Mounting position affects the thresholds. Other meters marked “GWF” may have different geometry or no usable signal.
+
+## Install in Home Assistant
+
+[Open the repository in Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cloakedch&repository=gwf-water-meter&category=integration) and download the integration. Follow any restart prompt, then [set up GWF Water Meter](https://my.home-assistant.io/redirect/config_flow_start/?domain=gwf_meter) and select the Feather's **Water pulse data** entity. The firmware and printable hardware are separate downloads. Tested with Home Assistant Core 2026.12.0 and ESPHome 2026.11.2.
+
+## What you get
+
+- A live reading in m³, rolling flow in L/min, and an alert for two hours of sustained use.
+- A reading journal that keeps the original estimate, shows deviation, and lets you correct an entry.
+- Reconciled hourly water and cost statistics for the Energy dashboard. Prices use CHF/m³.
+- A local 30-second signal test, battery voltage monitoring, and no continuous stream of raw magnetic data into Recorder.
+
+This independent community project reads magnetic field changes. The utility can continue using the original reading head. Keep its coupling surface and the register lid accessible.
+
+Software and tests: [MIT](LICENSE). Hardware, drawings, project artwork and documentation: [CC BY 4.0](LICENSES/CC-BY-4.0.txt), attributed to **cloakedch and contributors**. GWF is referenced to identify the compatible meter.

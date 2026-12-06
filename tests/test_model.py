@@ -1,0 +1,198 @@
+"""Run with python -m unittest discover -s tests (no HA installation needed)."""
+
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "custom_components/gwf_meter")
+)
+from model import HOUR, Archive
+
+
+class ArchiveTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = Archive(Path(folder.name) / "water.sqlite3")
+        self.store.init()
+
+    def frame(self, t, count, boot="0000000a", base=0):
+        self.store.ingest(t, f"{boot}:{base}:{count}")
+
+    def anchor(self, t, v, replace=False):
+        self.store.record(t, v, 10 * HOUR, replace)
+
+    def test_global_factor_and_independent_segments(self):
+        for t, n in [(10, 100), (30, 414), (50, 1042), (70, 1984), (90, 2612)]:
+            self.frame(t, n)
+        self.anchor(10, 120.049)
+        self.assertAlmostEqual(self.store.snapshot(30)["volume"], 120.059)
+        self.anchor(70, 120.099)
+        self.anchor(50, 120.069)
+        points = self.store.history(0, 100)["punkte"]
+        self.assertAlmostEqual(points[1]["m3"], 120.049 + 0.020 / 3)
+        self.assertAlmostEqual(points[-1]["m3"], 120.099 + 628 / (1884 / 50) / 1000)
+        self.assertAlmostEqual(self.store.snapshot(100)["factor"], 1884 / 50)
+
+    def test_reading_edit_page_and_errors(self):
+        self.frame(1, 0)
+        self.frame(2, 100)
+        self.frame(3, 200)
+        self.anchor(1, 10)
+        self.anchor(3, 10.01)
+        with self.assertRaises(ValueError):
+            self.anchor(3, 10.02)
+        self.anchor(3, 10.02, True)
+        self.anchor(3, 10.02)
+        with self.assertRaises(ValueError):
+            self.anchor(2, 11)
+        with self.assertRaises(ValueError):
+            self.anchor(0, 0)
+        self.assertEqual(self.store.history(1, 3, 2)["weiter_ab_ms"], 3)
+        self.assertEqual(self.store.history(3, 3)["punkte"][0]["m3"], 10.02)
+
+    def test_reboots_duplicates_and_restored_checkpoints(self):
+        self.frame(1, 60, base=100)
+        self.frame(2, 60, base=100)
+        self.store.ingest(3, None)
+        self.frame(4, 101, base=100)
+        self.frame(5, 4, "0000000b", base=175)
+        self.frame(6, 6, "0000000b", base=175)
+        self.frame(7, 3, "0000000c", base=185)
+        self.assertEqual(self.store.snapshot(7)["pulses"], 201 + 4 + 2 + 4 + 3)
+        self.assertEqual(len(self.store.history(1, 7)["punkte"]), 6)
+        with self.assertRaises(ValueError):
+            self.frame(8, 1, "0000000c", base=185)
+
+    def test_prices_within_hour_and_recalibration(self):
+        for t, pulses in [
+            (1, 0),
+            (HOUR - 1, 3140),
+            (HOUR + 10, 6280),
+            (HOUR + 20, 9420),
+        ]:
+            self.frame(t, pulses)
+        self.anchor(1, 10)
+        self.store.set_price(HOUR + 10, 4.0)
+        self.store.set_price(HOUR + 11, 4.0)
+        self.store.set_price(HOUR + 12, 0.0)
+        rows = self.store.hours(0, 2 * HOUR)
+        self.assertAlmostEqual(rows[0][3], 0.10 * 3.20)
+        self.assertAlmostEqual(rows[1][3], 0.10 * 3.20 + 0.10 * 4.0)
+        self.anchor(HOUR + 20, 10.330)
+        updated = self.store.hours(0, 2 * HOUR)
+        self.assertAlmostEqual(updated[0][3], 0.11 * 3.20)
+        self.assertAlmostEqual(updated[1][3], 0.11 * 3.20 + 0.11 * 4.0)
+        self.assertEqual(self.store.hours(HOUR, 2 * HOUR), updated[1:])
+        self.assertEqual(self.store.snapshot(HOUR)["price"], 3.2)
+        self.assertEqual(self.store.snapshot(HOUR + 10)["price"], 4.0)
+        self.assertEqual(self.store.snapshot(HOUR + 12)["price"], 0)
+
+    def test_price_before_first_reading_and_archive_upgrade(self):
+        import sqlite3
+
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("DROP TABLE water_prices")
+        self.frame(10, 849)
+        self.anchor(10, 120.64)
+        self.store.init()
+        self.assertEqual(self.store.snapshot(11)["volume"], 120.64)
+        self.assertEqual(self.store.snapshot(11)["price"], 3.2)
+        self.store.set_price(1, 4.5)
+        self.frame(20, 849 + 314)
+        self.assertAlmostEqual(self.store.hours(0, HOUR)[0][3], 0.01 * 4.5)
+
+    def test_missing_data_stays_visible(self):
+        self.frame(1, 40)
+        self.anchor(1, 10)
+        self.store.ingest(HOUR, None)
+        with self.assertRaises(ValueError):
+            self.anchor(HOUR + 50, 10.05)
+        self.frame(2 * HOUR, 40)
+        self.anchor(2 * HOUR + 5, 10.12)
+        hours = self.store.hours(0, 3 * HOUR)
+        self.assertIsNone(hours[1][1])
+        self.assertEqual(hours[1][2], 0)
+        self.assertAlmostEqual(hours[-1][2], 0.12)
+        self.assertAlmostEqual(self.store.snapshot(3 * HOUR)["unallocated_m3"], 0.12)
+        self.assertIn(
+            "without pulses",
+            self.store.history(2 * HOUR + 5, 2 * HOUR + 6)["punkte"][0]["status"],
+        )
+
+    def test_abrupt_shutdown(self):
+        self.frame(1, 0)
+        self.anchor(2, 1)
+        self.store.heartbeat(70)
+        self.store.resume(100)
+        self.frame(101, 50)
+        with self.assertRaises(ValueError):
+            self.anchor(80, 1.001)
+        self.assertIn(
+            "timing unknown", self.store.history(101, 101)["punkte"][0]["status"]
+        )
+
+    def test_synthetic_calibration_and_hour_boundaries(self):
+        self.frame(10, 1000)
+        self.anchor(10, 120.049)
+        self.frame(HOUR, 1000 + 6000)
+        self.anchor(HOUR + 1, 120.249)
+        self.assertAlmostEqual(self.store.snapshot(2 * HOUR)["factor"], 6000 / 200)
+        h = self.store.hours(0, 2 * HOUR)
+        self.assertEqual(h[0][2], 0)
+        self.assertEqual(h[1][2], 0.200)
+
+    def test_journal_keeps_original_estimate_and_handles_legacy(self):
+        from model import deviation
+
+        self.frame(10, 0)
+        self.anchor(10, 100.0)
+        self.frame(20, 314)
+        self.anchor(20, 100.020)
+        self.assertEqual(self.store.journal()[0]["litres"], -10)
+        self.assertEqual(self.store.journal()[0]["percent"], -50)
+        self.store.record(20, 100.015, 21, True, 100.020)
+        row = self.store.journal()[0]
+        self.assertAlmostEqual(row["estimate"], 100.010)
+        self.assertEqual(row["litres"], -5)
+        with self.assertRaises(ValueError):
+            self.store.record(20, 100.020, 21, True, 100.020)
+        self.assertIsNone(self.store.journal(20)[0]["percent"])
+        self.assertEqual(deviation(1.0, 1.0, 1.0), (0.0, None))
+        with self.store.connect() as db:
+            db.execute("DROP TABLE reading_estimates")
+        self.store.init()
+        self.assertIsNone(self.store.journal()[0]["estimate"])
+        self.assertEqual(self.store.snapshot(21)["readings"], 2)
+
+    def test_explicit_future_tariff_survives_backdated_edit(self):
+        self.frame(1, 0)
+        self.anchor(1, 1.0)
+        self.frame(HOUR + 20, 31400)
+        self.frame(2 * HOUR + 20, 62800)
+        self.store.set_price(2 * HOUR, 3.2, True)
+        self.store.set_price(HOUR, 4.0, True)
+        self.assertEqual(self.store.hours(0, 3 * HOUR)[-1][3], 7.2)
+        self.store.set_price(HOUR, 0.0, True)
+        self.assertEqual(self.store.hours(0, 3 * HOUR)[-1][3], 3.2)
+
+    def test_flow_and_one_continuous_episode(self):
+        from model import Flow
+
+        flow = Flow()
+        flow.observe(0, "a", 1000)
+        self.assertEqual(flow.values(100, 100), (None, None))
+        flow.observe(15_000, "a", 1100)
+        self.assertEqual(flow.values(60_000, 100), (1.0, False))
+        self.assertEqual(flow.values(75_000, 100), (0.0, False))
+        for t in range(100_000, 100_000 + 2 * HOUR + 1, 15_000):
+            flow.observe(t, "a", 1100 + t)
+        self.assertTrue(flow.values(t, 100)[1])
+        self.assertEqual(flow.values(t + 60_001, 100), (0.0, False))
+        flow.observe(t + 60_002, "a", 1101 + t)
+        self.assertFalse(flow.values(t + 60_002, 100)[1])
+        flow.observe(t + 60_003, None, 1101 + t)
+        flow.observe(t + 60_004, "b", 900_000)
+        self.assertEqual(flow.values(t + 120_004, 100), (0.0, False))

@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GWF Wasserzähler",
+        "description": "Wähle den Textsensor für die Wasserimpulse des ESPHome-Lesers („Water pulse data“ oder „Wasserimpulsdaten“).",
+        "data": {
+          "source": "Wasserimpulsdaten"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dieser Wasserzähler ist bereits eingerichtet."
+    },
+    "error": {
+      "invalid_source": "Wähle Wasserimpulsdaten. Das Signal enthält die Startkennung und zwei Impulsstände, getrennt durch Doppelpunkte."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GWF Wasserzähler",
+        "menu_options": {
+          "protokoll": "Ableseprotokoll und Korrektur",
+          "tarif": "Tarif mit Gültigkeitsdatum"
+        }
+      },
+      "protokoll": {
+        "title": "Ableseprotokoll",
+        "description": "Wähle eine Ablesung zum Bearbeiten. Die Abweichung ist die damalige Schätzung minus dem abgelesenen Stand. Ein Minus bedeutet, dass der Feather zu wenig gezählt hat. Jede Zeile zeigt den abgelesenen Stand, die Schätzung (≈) und die Abweichung in Litern und Prozent. Mit ◀ und ▶ blätterst du zu älteren und neueren Ablesungen.",
+        "data": {
+          "zeile": "Gespeicherte Ablesungen"
+        }
+      },
+      "korrigieren": {
+        "title": "Ablesung korrigieren",
+        "description": "{info}\n\nSpeichern berechnet die betroffenen historischen Mengen und Kosten neu.",
+        "data": {
+          "stand": "Mechanischer Stand in m³"
+        }
+      },
+      "tarif": {
+        "title": "Tarif mit Gültigkeitsdatum",
+        "description": "Der Tarif gilt ab 00:00 Uhr Ortszeit bis zum nächsten eingetragenen Tarifwechsel. Ein Tarif am gleichen Zeitpunkt wird ersetzt.",
+        "data": {
+          "datum": "Gültig ab",
+          "preis": "Gesamtpreis für Wasser und Abwasser"
+        }
+      }
+    },
+    "error": {
+      "failed": "Änderung nicht gespeichert.",
+      "invalid_tariff": "Der Wassertarif ist ungültig.",
+      "invalid_reading": "Der Zählerstand oder der Zeitpunkt ist ungültig.",
+      "no_sample": "Für diesen Zeitpunkt liegen keine gültigen Impulsdaten vor.",
+      "reading_changed": "Diese Ablesung wurde inzwischen geändert. Öffne das Ableseprotokoll erneut.",
+      "reading_exists": "Für diesen Zeitpunkt gibt es bereits eine Ablesung. Aktiviere „Ersetzen“, um sie zu ändern.",
+      "reading_order": "Der Zählerstand muss zwischen der vorherigen und der nächsten Ablesung liegen.",
+      "invalid_range": "Der Zeitraum oder die Anzahl der Messpunkte ist ungültig."
+    },
+    "abort": {
+      "empty_journal": "Es gibt noch keine gespeicherte Ablesung."
+    }
+  },
+  "services": {
+    "ablesung_speichern": {
+      "name": "Ablesung speichern",
+      "description": "Ordnet den mechanischen Stand dem Impulsstand zur Ablesezeit zu.",
+      "fields": {
+        "stand": {
+          "name": "GWF-Zählerstand",
+          "description": "GWF-Zählerstand."
+        },
+        "zeitpunkt": {
+          "name": "Ablesezeit (leer für jetzt)",
+          "description": "Ablesezeit (leer für jetzt)."
+        },
+        "ersetzen": {
+          "name": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren",
+          "description": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren."
+        }
+      }
+    },
+    "verlauf": {
+      "name": "Korrigierten Verlauf abrufen",
+      "description": "Liefert Rohimpulse, korrigierte Stände und Kennzeichnung je Messpunkt.",
+      "fields": {
+        "von": {
+          "name": "Von",
+          "description": "Von."
+        },
+        "bis": {
+          "name": "Bis",
+          "description": "Bis."
+        },
+        "limit": {
+          "name": "Maximale Messpunkte",
+          "description": "Maximale Messpunkte."
+        },
+        "nur_ablesungen": {
+          "name": "Nur manuell gespeicherte Ablesungen anzeigen",
+          "description": "Nur manuell gespeicherte Ablesungen anzeigen."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_reading": {
+        "name": "Zählerstand"
+      },
+      "reading_deviation": {
+        "name": "Abweichung vor dem Speichern"
+      },
+      "reading_deviation_percent": {
+        "name": "Abweichung vor dem Speichern in Prozent"
+      },
+      "water_flow": {
+        "name": "Wasserdurchfluss"
+      },
+      "calibration_factor": {
+        "name": "Kalibrierfaktor"
+      }
+    },
+    "number": {
+      "enter_meter_reading": {
+        "name": "Ablesung eingeben"
+      },
+      "water_tariff": {
+        "name": "Wassertarif"
+      }
+    },
+    "button": {
+      "save_reading": {
+        "name": "Ablesung speichern"
+      }
+    },
+    "binary_sensor": {
+      "continuous_use": {
+        "name": "Dauerverbrauch"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_tariff": {
+      "message": "Der Wassertarif ist ungültig."
+    },
+    "invalid_reading": {
+      "message": "Der Zählerstand oder der Zeitpunkt ist ungültig."
+    },
+    "no_sample": {
+      "message": "Für diesen Zeitpunkt liegen keine gültigen Impulsdaten vor."
+    },
+    "reading_changed": {
+      "message": "Diese Ablesung wurde inzwischen geändert. Öffne das Ableseprotokoll erneut."
+    },
+    "reading_exists": {
+      "message": "Für diesen Zeitpunkt gibt es bereits eine Ablesung. Aktiviere „Ersetzen“, um sie zu ändern."
+    },
+    "reading_order": {
+      "message": "Der Zählerstand muss zwischen der vorherigen und der nächsten Ablesung liegen."
+    },
+    "invalid_range": {
+      "message": "Der Zeitraum oder die Anzahl der Messpunkte ist ungültig."
+    },
+    "enter_reading": {
+      "message": "Gib zuerst den mechanischen Zählerstand ein."
+    },
+    "invalid_time": {
+      "message": "Gib einen Zeitpunkt im Format ISO 8601 ein."
+    },
+    "offset_required": {
+      "message": "Gib bei einer Zeitumstellung auch den UTC-Versatz an."
+    },
+    "setup_required": {
+      "message": "Richte zuerst den GWF-Wasserzähler ein."
+    }
+  },
+  "selector": {
+    "journal": {
+      "options": {
+        "older": "Ältere Ablesungen",
+        "newer": "Neuere Ablesungen"
+      }
+    }
+  },
+  "issues": {
+    "continuous_use": {
+      "title": "Dauerverbrauch erkannt",
+      "description": "Seit zwei Stunden wurden Wasserimpulse mit höchstens einer Minute Pause erfasst. Prüfe, ob gerade absichtlich Wasser bezogen wird."
+    }
+  }
+}
