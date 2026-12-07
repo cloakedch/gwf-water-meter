@@ -7,11 +7,19 @@ The integration provides English and German translations for setup, options, ent
 1. Open the [Marketplace repository](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cloakedch&repository=gwf-water-meter&category=integration). Alternatively use **Settings → Marketplace → Custom repositories**, enter `https://github.com/cloakedch/gwf-water-meter` and select **Integration**. Home Assistant may ask you to connect GitHub to add a custom repository.
 2. Download the release and follow the restart prompt if shown. Under **Settings → Devices & services → Add integration**, select **GWF Water Meter**. Select the ESPHome **Water pulse data** sensor. Its format is `boot_id:counter_at_boot:pulses_since_boot`. Existing readers may retain their earlier entity names.
 3. With the dial stationary for at least 20 seconds, enter the absolute dial reading in m³ in **Enter meter reading**. Press **Save reading** while the dial is still. Enter whole cubic metres and decimal litres together, e.g. 10.120 m³ for ten cubic metres and 120 litres.
-4. After the first completed hour, select **GWF corrected water consumption** (`gwf_meter:wasser`) for water in the Energy dashboard. Choose the existing total cost statistic **GWF corrected water cost** (`gwf_meter:wasserkosten`) and optionally **Water flow** in L/min. Configure the physical meter once to avoid double counting.
+4. After the first completed hour, configure one water source for this physical meter in the Energy dashboard. Use the selections below to avoid double counting.
+
+| Energy dashboard setting | What to select | Unit |
+| --- | --- | --- |
+| Water consumption | **GWF corrected water consumption** (`gwf_meter:wasser`) | m³ |
+| Water cost | Use an existing total cost statistic: **GWF corrected water cost** (`gwf_meter:wasserkosten`) | CHF |
+| Flow rate (optional) | **Water flow** from the integration | L/min |
 
 ## Readings, flow and prices
 
 The live estimate starts at 31.4 pulses/L. Subsequent readings set the overall factor using the first and latest pulse and dial differences. Between two manual readings, each archived pulse increment receives its share of the measured volume. For example, 25% of the pulses between two readings 200 L apart represents 50 L. Home Assistant's Energy dashboard uses the corrected hourly totals. The ordinary live-entity history retains the value displayed at the time.
+
+![Worked example: the dial increases by 200 L over three hours. Pulse shares of 25%, 50% and 25% allocate 50 L, 100 L and 50 L to those hours.](img/hourly-correction.svg)
 
 Enter a new dial value to see the signed deviation in litres and as a percentage of mechanical consumption since the previous reference. **Save reading** commits it. Open **Configure → Reading journal and corrections** to edit a stored entry. The original estimate for that entry remains available when it was recorded by a version supporting the journal.
 

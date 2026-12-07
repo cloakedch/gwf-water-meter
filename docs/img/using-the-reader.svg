@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 304" role="img" aria-labelledby="title desc">
+<title id="title">Using GWF Water Meter</title>
+<desc id="desc">Example values. The live meter reading and water flow come from pulses. To save a reference, stop the water for at least 20 seconds and enter the mechanical dial reading.</desc>
+<rect x="0" y="0" width="880" height="304" rx="15" fill="#f5f7f4"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#17383c">
+<text x="26" y="40" font-size="27" font-weight="bold" >Using GWF Water Meter</text>
+<text x="850" y="38" font-size="16" text-anchor="end">Example values</text>
+<rect x="22" y="60" width="407" height="112" rx="10" fill="#e0eeeb"/>
+<rect x="441" y="60" width="417" height="112" rx="10" fill="#e4edf3"/>
+<text x="42" y="93" font-size="20" font-weight="bold" >Meter reading</text>
+<text x="42" y="147" font-size="46" font-weight="bold" >10.120</text><text x="234" y="147" font-size="24" fill="#446268">m³</text>
+<text x="461" y="93" font-size="20" font-weight="bold" >Water flow</text>
+<text x="461" y="147" font-size="46" font-weight="bold" >3.6</text><text x="557" y="147" font-size="24" fill="#446268">L/min</text>
+<text x="26" y="210" font-size="21" font-weight="bold" >Save a reference reading</text>
+<text x="26" y="241" font-size="19" >Stop the water and wait until the dial has been still for at least 20 seconds.</text>
+<text x="26" y="274" font-size="19" >Enter its value in “Enter meter reading”, then press “Save reading”.</text>
+</g>
+</svg>
