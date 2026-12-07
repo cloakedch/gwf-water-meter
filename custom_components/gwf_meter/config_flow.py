@@ -5,7 +5,9 @@ from homeassistant import config_entries
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er, selector
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -15,6 +17,8 @@ from .const import (
     MAX_ALARM_MINUTES,
     MAX_READING_INTERVAL_DAYS,
 )
+from .energy_check import check_energy
+from .mobile_alerts import ALERT_TYPES
 from .model import MAX_PRICE, PACKET, reading_reminder_day
 
 
@@ -108,7 +112,58 @@ class MeterOptions(config_entries.OptionsFlow):
                 "tariff",
                 "continuous_use_alarm",
                 "reading_reminder",
+                "mobile_alerts",
+                "energy_check",
             ],
+        )
+
+    async def async_step_mobile_alerts(self, user_input=None):
+        options = self.config_entry.options
+        if user_input is not None:
+            return self.async_create_entry(title="", data={**options, **user_input})
+        services = self.hass.services.async_services().get("notify", {})
+        phones = sorted(
+            {name for name in services if name.startswith("mobile_app_")}
+            | {options[k] for kind in ALERT_TYPES if (k := f"{kind}_phone") in options}
+            - {"none"}
+        )
+        choices = [
+            selector.SelectOptionDict(
+                value=name, label=name.removeprefix("mobile_app_").replace("_", " ")
+            )
+            for name in phones
+        ]
+        choices.insert(0, selector.SelectOptionDict(value="none", label="none"))
+        return self.async_show_form(
+            step_id="mobile_alerts",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        f"{kind}_phone", default=options.get(f"{kind}_phone", "none")
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=choices, translation_key="phones"
+                        )
+                    )
+                    for kind in ALERT_TYPES
+                }
+            ),
+        )
+
+    async def async_step_energy_check(self, user_input=None):
+        if user_input is not None:
+            return await self.async_step_init()
+        findings = await check_energy(self.hass, self.meter)
+        language = self.context.get("language", self.hass.config.language)
+        strings = await async_get_translations(
+            self.hass, language, "selector", {DOMAIN}
+        )
+        prefix = f"component.{DOMAIN}.selector.energy_findings.options."
+        report = "\n\n".join(strings[prefix + key] for key in findings)
+        return self.async_show_form(
+            step_id="energy_check",
+            data_schema=vol.Schema({}),
+            description_placeholders={"report": report},
         )
 
     async def async_step_reading_reminder(self, user_input=None):
@@ -244,8 +299,13 @@ class MeterOptions(config_entries.OptionsFlow):
                     self.selected["t"],
                     True,
                     self.selected["actual"],
+                    confirm_unusual=user_input.get("confirm_unusual", False),
                 )
             except ServiceValidationError as err:
+                if err.translation_key == "unusual_reading":
+                    self.reading_warning = err.translation_placeholders
+                    self.proposed_reading = user_input["reading"]
+                    return await self.async_step_confirm_correction()
                 errors["base"] = err.translation_key or "failed"
             else:
                 return self.async_create_entry(
@@ -269,6 +329,21 @@ class MeterOptions(config_entries.OptionsFlow):
                         )
                     )
                 }
+            ),
+        )
+
+    async def async_step_confirm_correction(self, user_input=None):
+        if user_input is not None:
+            if not user_input["confirm"]:
+                return await self.async_step_correct_reading()
+            return await self.async_step_correct_reading(
+                {"reading": self.proposed_reading, "confirm_unusual": True}
+            )
+        return self.async_show_form(
+            step_id="confirm_correction",
+            description_placeholders=self.reading_warning,
+            data_schema=vol.Schema(
+                {vol.Required("confirm", default=False): selector.BooleanSelector()}
             ),
         )
 

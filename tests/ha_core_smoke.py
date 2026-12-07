@@ -396,6 +396,27 @@ async def main(folder, restarting=False):
         meter.flow = original_flow
         await check_reading_reminders(hass, entry, menu)
 
+        report = await menu("energy_check")
+        assert report["step_id"] == "energy_check" and "gwf_meter:water_consumption" not in report["description_placeholders"]["report"], report
+        options.async_abort(report["flow_id"])
+        messages = []
+        async def phone(call):
+            messages.append(call.data)
+        hass.services.async_register("notify", "mobile_app_test_phone", phone)
+        form = await menu("mobile_alerts")
+        saved = await options.async_configure(form["flow_id"], {
+            "reading_reminder_phone": "mobile_app_test_phone", "continuous_use_phone": "mobile_app_test_phone"})
+        assert saved["type"] == "create_entry"
+        for kind in ("reading_reminder", "continuous_use"):
+            meter.mobile.issue(kind, "Synthetic title", "Synthetic message", "2026-01-02" if kind == "reading_reminder" else None)
+            await hass.async_block_till_done()
+        meter.mobile.issue("reading_reminder", "Synthetic title", "Synthetic message", "2026-01-02")
+        await hass.async_block_till_done()
+        assert len(messages) == 2 and messages[0]["data"]["url"].startswith("/config/devices/device/")
+        # An ordinary restart/export has no work once the durable checkpoint is caught up.
+        with patch.object(meter.archive, "hours", side_effect=AssertionError("unneeded export")):
+            await meter.export()
+
         journal = await menu("journal")
         choices = next(iter(journal["data_schema"].schema.values())).config["options"]
         assert len(choices) == 4 and "≈" in choices[0]["label"], choices

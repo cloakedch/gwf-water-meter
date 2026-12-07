@@ -8,8 +8,6 @@ from time import time_ns
 import probatio as vol
 from homeassistant.components import persistent_notification
 from homeassistant.components.recorder import get_instance
-from homeassistant.components.recorder.models import StatisticMeanType
-from homeassistant.components.recorder.statistics import async_add_external_statistics
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
     STATE_UNAVAILABLE,
@@ -17,14 +15,15 @@ from homeassistant.const import (
 )
 from homeassistant.core import SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_utc_time_change,
 )
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -32,18 +31,19 @@ from .const import (
     DEFAULT_READING_INTERVAL_DAYS,
     DOMAIN,
     PLATFORMS,
-    WATER_CONSUMPTION_ID,
-    WATER_COST_ID,
 )
+from .mobile_alerts import ALERT_TYPES, MobileAlerts
 from .model import (
     HOUR,
     PACKET,
     Archive,
     Flow,
+    UnusualReading,
     reading_reminder_dates,
     reading_reminder_day,
 )
 from .statistic_migration import async_migrate_statistics
+from .statistics_export import missing_ranges, write_batch
 
 _LOGGER = logging.getLogger(__name__)
 SIGNAL = DOMAIN + "_updated"
@@ -81,12 +81,14 @@ class Meter:
         self.export_lock = asyncio.Lock()
         self.view = {}
         self.draft = None
+        self.reading_confirmation = None
         self.flow = Flow()
         self.flow_rate = self.sustained = None
-        self.next_hour = None
+        self.export_checked = False
         self.statistics_ready = False
         self.active = True
         self.notification_text = {}
+        self.mobile = MobileAlerts(hass, entry)
         self.open_reading_reminder = None
         self.next_reading_reminder = None
 
@@ -111,12 +113,22 @@ class Meter:
     @callback
     def notify(self, key, **values):
         prefix = f"component.{DOMAIN}.issues.{key}"
+        title = self.notification_text[f"{prefix}.title"]
+        message = self.notification_text[f"{prefix}.description"].format(**values)
         persistent_notification.async_create(
             self.hass,
-            self.notification_text[f"{prefix}.description"].format(**values),
-            title=self.notification_text[f"{prefix}.title"],
+            message,
+            title=title,
             notification_id=f"gwf_meter_{'continuous_water_use' if key == 'continuous_use' else key}",
         )
+
+        if key in ALERT_TYPES:
+            self.mobile.issue(
+                key,
+                title,
+                message,
+                self.open_reading_reminder if key == "reading_reminder" else None,
+            )
 
     @callback
     def update_reading_reminder(self, local_now):
@@ -150,6 +162,7 @@ class Meter:
             return
         self.open_reading_reminder = due
         if due is None:
+            self.mobile.pending.pop("reading_reminder", None)
             persistent_notification.async_dismiss(
                 self.hass, "gwf_meter_reading_reminder"
             )
@@ -175,6 +188,7 @@ class Meter:
                 },
             )
             self.open_reading_reminder = None
+            self.mobile.pending.pop("reading_reminder", None)
 
     @callback
     def update_flow(self, t):
@@ -187,13 +201,16 @@ class Meter:
         )
         self.sustained = sustained if enabled else False
         if self.sustained and not was_active:
-            self.notify("continuous_use", minutes=minutes)
+            self.notify("continuous_use", minutes=minutes, flow=f"{self.flow_rate:.2f}")
+        if not self.sustained:
+            self.mobile.pending.pop("continuous_use", None)
 
     async def clock(self, when):
         async with self.lock:
             if self.active:
                 self.update_flow(int(when.timestamp() * 1000))
                 self.update_reading_reminder(dt_util.as_local(when))
+                self.mobile.retry()
                 async_dispatcher_send(self.hass, SIGNAL)
 
     async def feed(self, t, state):
@@ -217,7 +234,9 @@ class Meter:
             self.update_flow(t)
             async_dispatcher_send(self.hass, SIGNAL)
 
-    async def record(self, value, t=None, replace=False, expected=None):
+    async def record(
+        self, value, t=None, replace=False, expected=None, confirm_unusual=False
+    ):
         async with self.lock:
             now = now_ms()
             try:
@@ -228,7 +247,14 @@ class Meter:
                     now,
                     replace,
                     expected,
+                    confirm_unusual,
                 )
+            except UnusualReading as err:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="unusual_reading",
+                    translation_placeholders=err.values,
+                ) from err
             except ValueError as err:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key=str(err)
@@ -249,7 +275,7 @@ class Meter:
                     pulses=self.view["reference_pulses"],
                     factor=round(self.view["factor"], 4),
                 )
-        await self.export(full=True)
+        await self.export()
 
     async def set_price(self, value, when=None):
         async with self.lock:
@@ -267,9 +293,9 @@ class Meter:
             await self.refresh()
 
         if when is not None and when < now_ms():
-            await self.export(full=True)
+            await self.export()
 
-    async def export(self, full=False):
+    async def export(self):
         async with self.export_lock:
             if not self.active:
                 return
@@ -280,49 +306,26 @@ class Meter:
             if first is None:
                 return
             end = now_ms() // HOUR * HOUR
-            start = first if full or self.next_hour is None else self.next_hour
-            # Persist only completed UTC hours. Replaying a batch replaces the same keys.
-            while self.active and start < end:
-                until = min(end, start + 336 * HOUR)
-                batch = await self.job(self.archive.hours, start, until)
-                if start == first and batch:
+            if not self.export_checked:
+                cursor = await self.job(self.archive.export_cursor)
+                if cursor is not None and cursor > first:
+                    missing = await get_instance(self.hass).async_add_executor_job(
+                        missing_ranges, self.hass, first, min(cursor, end)
+                    )
+                    await self.job(self.archive.repair_ranges, missing)
+                self.export_checked = True
+            while self.active:
+                plan = await self.job(self.archive.export_batch, end)
+                if plan is None:
+                    break
+                first, start, stop, revision, dirty = plan
+                batch = await self.job(self.archive.hours, start, stop)
+                if start == first:
                     batch.insert(0, (first - HOUR, None, 0.0, 0.0))
-                for statistic_id, name, unit, unit_class in [
-                    (
-                        WATER_CONSUMPTION_ID,
-                        "Water consumption - corrected",
-                        "m³",
-                        "volume",
-                    ),
-                    (WATER_COST_ID, "GWF corrected water cost", "CHF", None),
-                ]:
-                    is_consumption = statistic_id == WATER_CONSUMPTION_ID
-                    data = []
-                    for hour, volume, total, cost in batch:
-                        item = {
-                            "start": datetime.fromtimestamp(hour / 1000, UTC),
-                            "sum": total if is_consumption else cost,
-                        }
-                        if is_consumption and volume is not None:
-                            item["state"] = volume
-                        data.append(item)
-                    if data:
-                        async_add_external_statistics(
-                            self.hass,
-                            {
-                                "statistic_id": statistic_id,
-                                "source": DOMAIN,
-                                "name": name,
-                                "unit_of_measurement": unit,
-                                "unit_class": unit_class,
-                                "has_sum": True,
-                                "mean_type": StatisticMeanType.NONE,
-                            },
-                            data,
-                        )
-                await get_instance(self.hass).async_block_till_done()
-                start = until
-            self.next_hour = end
+                await write_batch(self.hass, batch)
+                await self.job(
+                    self.archive.acknowledge_export, start, stop, revision, dirty
+                )
 
     async def tick(self, _):
         async with self.lock:
@@ -351,6 +354,7 @@ async def async_setup(hass, config):
             call.data["reading"],
             timestamp(when) if when is not None else None,
             call.data.get("replace", False),
+            confirm_unusual=call.data.get("confirm_unusual", False),
         )
 
     async def history(call):
@@ -378,6 +382,7 @@ async def async_setup(hass, config):
                 vol.Required("reading"): vol.All(vol.Coerce(float), vol.Range(min=0)),
                 vol.Optional("timestamp"): vol.Any(str, int, datetime),
                 vol.Optional("replace", default=False): cv.boolean,
+                vol.Optional("confirm_unusual", default=False): cv.boolean,
             }
         ),
     )
@@ -546,7 +551,7 @@ async def async_setup_entry(hass, entry):
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
 
     async def publish_after_start(_):
-        await meter.export(full=True)
+        await meter.export()
 
     entry.async_on_unload(async_at_started(hass, publish_after_start))
     return True
@@ -558,6 +563,7 @@ async def async_unload_entry(hass, entry):
     meter = entry.runtime_data
     async with meter.lock:
         meter.active = False
+        meter.mobile.pending.clear()
         await meter.job(meter.archive.ingest, now_ms(), None)
     meter.open_reading_reminder = None
     persistent_notification.async_dismiss(hass, "gwf_meter_reading_reminder")

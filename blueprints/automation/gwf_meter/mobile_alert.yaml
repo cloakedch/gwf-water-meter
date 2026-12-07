@@ -1,0 +1,36 @@
+blueprint:
+  name: GWF Water Meter – phone alert
+  description: Choose one alert and the phone that should receive it. Create a second automation for the other alert if needed. Use either this automation or the integration's phone setting for the same destination.
+  domain: automation
+  input:
+    kind:
+      name: Alert
+      selector:
+        select:
+          options:
+            - label: Meter reading reminder
+              value: reading_reminder
+            - label: Continuous water use
+              value: continuous_use
+    phone:
+      name: Phone
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+triggers:
+  - trigger: event
+    event_type: gwf_meter_alert
+    event_data:
+      kind: !input kind
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input phone
+    title: "{{ trigger.event.data.title }}"
+    message: "{{ trigger.event.data.message }}"
+    data:
+      url: "{{ trigger.event.data.url }}"
+      clickAction: "{{ trigger.event.data.url }}"
+      tag: "gwf_meter_{{ trigger.event.data.kind }}"
+mode: queued

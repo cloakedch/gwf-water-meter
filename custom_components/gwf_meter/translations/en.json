@@ -32,7 +32,9 @@
           "journal": "Reading journal and corrections",
           "tariff": "Tariff with effective date",
           "continuous_use_alarm": "Continuous water use alarm",
-          "reading_reminder": "Meter reading reminder"
+          "reading_reminder": "Meter reading reminder",
+          "energy_check": "Check Energy dashboard",
+          "mobile_alerts": "Phone notifications"
         }
       },
       "journal": {
@@ -72,6 +74,25 @@
           "reading_reminder_enabled": "Enable reminder",
           "reading_interval_days": "Interval in days"
         }
+      },
+      "energy_check": {
+        "title": "Check Energy dashboard",
+        "description": "{report}"
+      },
+      "mobile_alerts": {
+        "title": "Phone notifications",
+        "description": "Select a Companion app for each alert. Each alert follows its own enable switch and interval.",
+        "data": {
+          "reading_reminder_phone": "Meter reading reminder",
+          "continuous_use_phone": "Continuous water use alarm"
+        }
+      },
+      "confirm_correction": {
+        "title": "Check unusual reading",
+        "description": "The dial indicates {actual} L since the previous reading. The pulse estimate is {estimate} L.",
+        "data": {
+          "confirm": "I checked the dial. Save this reading."
+        }
       }
     },
     "error": {
@@ -106,6 +127,10 @@
         "replace": {
           "name": "Replace an existing reading at this time",
           "description": "Replace an existing reading at this time."
+        },
+        "confirm_unusual": {
+          "name": "Confirm unusual reading",
+          "description": "Save an unusually large difference after checking the physical dial."
         }
       }
     },
@@ -225,6 +250,12 @@
     },
     "setup_required": {
       "message": "Set up GWF Water Meter first."
+    },
+    "unusual_reading": {
+      "message": "The dial indicates {actual} L since the previous reading. The pulse estimate is {estimate} L. Check the value and set confirm_unusual to true to save it."
+    },
+    "confirm_button": {
+      "message": "The dial indicates {actual} L since the previous reading. The pulse estimate is {estimate} L. Correct the value or press Save reading again within two minutes to confirm."
     }
   },
   "selector": {
@@ -233,12 +264,30 @@
         "older": "Older readings",
         "newer": "Newer readings"
       }
+    },
+    "phones": {
+      "options": {
+        "none": "Off"
+      }
+    },
+    "energy_findings": {
+      "options": {
+        "first_reading": "Save the first mechanical reading to start hourly statistics.",
+        "wait_hour": "No completed water hour has been published yet. Check again after the next full hour. If still missing, check Recorder and the integration logs.",
+        "statistics_ok": "Hourly consumption is present in Recorder.",
+        "source_ok": "The corrected consumption statistic is configured as a water source.",
+        "source_missing": "In the Energy dashboard settings, add a water source and select Water consumption - corrected (gwf_meter:water_consumption).",
+        "raw_duplicate": "This meter is counted twice. Remove its raw water source and keep the corrected source.",
+        "raw_only": "Replace this reader’s raw water source with the corrected statistic.",
+        "raw_unknown": "The reader’s raw sensor could not be identified. Check manually for a second water source for this meter.",
+        "check_cost": "To display corrected costs, select gwf_meter:water_cost as the existing total cost statistic."
+      }
     }
   },
   "issues": {
     "continuous_use": {
       "title": "Continuous water use detected",
-      "description": "Water pulses have continued for at least {minutes} minutes. Check whether water is being used intentionally."
+      "description": "Water pulses have continued for at least {minutes} minutes. Check whether water is being used intentionally. Current flow: {flow} L/min."
     },
     "calibration_reminder": {
       "title": "Take another water meter reading",

@@ -32,7 +32,9 @@
           "journal": "Ableseprotokoll und Korrektur",
           "tariff": "Tarif mit Gültigkeitsdatum",
           "continuous_use_alarm": "Alarm bei Dauerverbrauch",
-          "reading_reminder": "Ableseerinnerung"
+          "reading_reminder": "Ableseerinnerung",
+          "energy_check": "Energie-Dashboard prüfen",
+          "mobile_alerts": "Handy-Benachrichtigungen"
         }
       },
       "journal": {
@@ -72,6 +74,25 @@
           "reading_reminder_enabled": "Erinnerung aktiv",
           "reading_interval_days": "Intervall in Tagen"
         }
+      },
+      "energy_check": {
+        "title": "Energie-Dashboard prüfen",
+        "description": "{report}"
+      },
+      "mobile_alerts": {
+        "title": "Handy-Benachrichtigungen",
+        "description": "Wähle für jede Meldung ein Gerät mit der Companion-App. Es gelten der Schalter und das Intervall der jeweiligen Meldung.",
+        "data": {
+          "reading_reminder_phone": "Ableseerinnerung",
+          "continuous_use_phone": "Alarm bei Dauerverbrauch"
+        }
+      },
+      "confirm_correction": {
+        "title": "Ungewöhnliche Ablesung prüfen",
+        "description": "Seit der letzten Ablesung ergeben sich laut Zähler {actual} L. Aus den Impulsen ergeben sich {estimate} L.",
+        "data": {
+          "confirm": "Ich habe den Zähler geprüft. Diese Ablesung speichern."
+        }
       }
     },
     "error": {
@@ -106,6 +127,10 @@
         "replace": {
           "name": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren",
           "description": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren."
+        },
+        "confirm_unusual": {
+          "name": "Ungewöhnliche Ablesung bestätigen",
+          "description": "Eine ungewöhnlich grosse Abweichung nach Prüfung des mechanischen Zählers speichern."
         }
       }
     },
@@ -225,6 +250,12 @@
     },
     "setup_required": {
       "message": "Richte zuerst den GWF-Wasserzähler ein."
+    },
+    "unusual_reading": {
+      "message": "Seit der letzten Ablesung ergeben sich laut Zähler {actual} L. Aus den Impulsen ergeben sich {estimate} L. Prüfe den Wert. Zum bewussten Speichern setze confirm_unusual auf true."
+    },
+    "confirm_button": {
+      "message": "Seit der letzten Ablesung ergeben sich laut Zähler {actual} L. Aus den Impulsen ergeben sich {estimate} L. Korrigiere den Wert oder drücke innerhalb von zwei Minuten nochmals auf „Ablesung speichern“, um ihn zu bestätigen."
     }
   },
   "selector": {
@@ -233,12 +264,30 @@
         "older": "Ältere Ablesungen",
         "newer": "Neuere Ablesungen"
       }
+    },
+    "phones": {
+      "options": {
+        "none": "Aus"
+      }
+    },
+    "energy_findings": {
+      "options": {
+        "first_reading": "Speichere die erste mechanische Ablesung, damit die Stundenstatistik beginnen kann.",
+        "wait_hour": "Es ist noch keine abgeschlossene Wasserstunde veröffentlicht. Prüfe nach der nächsten vollen Stunde erneut. Fehlt sie weiterhin, prüfe Recorder und das Integrationsprotokoll.",
+        "statistics_ok": "Der Recorder enthält stündliche Verbrauchswerte.",
+        "source_ok": "Der korrigierte Verbrauch ist als Wasserquelle eingerichtet.",
+        "source_missing": "Füge unter Energie-Dashboard → Wasserquellen den korrigierten Verbrauch (gwf_meter:water_consumption) hinzu.",
+        "raw_duplicate": "Dieser Zähler wird doppelt erfasst. Entferne seine Rohwert-Wasserquelle und behalte den korrigierten Verbrauch.",
+        "raw_only": "Ersetze die Rohwert-Wasserquelle dieses Lesers durch den korrigierten Verbrauch.",
+        "raw_unknown": "Der Rohwertsensor dieses Lesers konnte nicht identifiziert werden. Prüfe manuell, ob der Zähler als zweite Wasserquelle erfasst ist.",
+        "check_cost": "Wähle für korrigierte Kosten gwf_meter:water_cost als vorhandene Gesamtkostenstatistik."
+      }
     }
   },
   "issues": {
     "continuous_use": {
       "title": "Dauerverbrauch erkannt",
-      "description": "Seit mindestens {minutes} Minuten werden durchgehend Wasserimpulse erfasst. Prüfe, ob absichtlich Wasser bezogen wird."
+      "description": "Seit mindestens {minutes} Minuten werden durchgehend Wasserimpulse erfasst. Prüfe, ob absichtlich Wasser bezogen wird. Aktueller Durchfluss: {flow} L/min."
     },
     "calibration_reminder": {
       "title": "Wasserzähler erneut ablesen",

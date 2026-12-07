@@ -18,6 +18,8 @@ class Input(MeterEntity, NumberEntity):
         return self.meter.draft
 
     async def async_set_native_value(self, value):
+        if value != self.meter.draft:
+            self.meter.reading_confirmation = None
         self.meter.draft = value
         async_dispatcher_send(self.hass, SIGNAL)
 

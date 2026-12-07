@@ -15,6 +15,9 @@ save_reading:
     replace:
       selector:
         boolean: null
+    confirm_unusual:
+      selector:
+        boolean: null
 get_history:
   fields:
     start:

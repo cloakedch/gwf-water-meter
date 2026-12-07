@@ -31,29 +31,30 @@ def reading_reminder_dates(anchor: date, today: date, interval: int):
 
 class Curve:
     def __init__(self, anchors):
-        self.anchors = anchors
+        self.anchors = [row[:3] for row in anchors]
         self.times = [a[0] for a in anchors]
         self.factor = START_FACTOR
         self.unallocated = [0.0]
-        for (_, pa, va), (_, pb, vb) in itertools.pairwise(anchors):
-            missing = vb - va if pb == pa else 0.0
-            self.unallocated.append(self.unallocated[-1] + missing)
-        if len(anchors) > 1:
-            _, p0, v0 = anchors[0]
-            _, pn, vn = anchors[-1]
-            if pn > p0 and vn > v0:
-                self.factor = (pn - p0) / (1000 * (vn - v0))
+        self.reference_pulses = 0
+        self.reference_litres = 0.0
+        for (_, pa, va, boot_a), (_, pb, vb, boot_b) in itertools.pairwise(anchors):
+            volume = vb - va
+            pulses = pb - pa
+            self.unallocated.append(
+                self.unallocated[-1] + (volume if pulses == 0 else 0)
+            )
+            if pulses > 0 and volume > 0 and boot_a is not None and boot_a == boot_b:
+                self.reference_pulses += pulses
+                self.reference_litres += volume * 1000
+        if self.reference_litres:
+            self.factor = self.reference_pulses / self.reference_litres
 
     def calibration(self, pulses):
-        """Report the same first-to-last interval used to derive the live factor."""
         if not self.anchors:
             return "awaiting_first_reading", None, None
-        _, first_p, first_v = self.anchors[0]
-        _, last_p, last_v = self.anchors[-1]
-        delta_p = last_p - first_p
-        litres = (last_v - first_v) * 1000
-        if delta_p > 0 and litres > 0:
-            return "calibrated", round(litres, 6), delta_p
+        first_p = self.anchors[0][1]
+        if self.reference_litres:
+            return "calibrated", round(self.reference_litres, 6), self.reference_pulses
         due = pulses is not None and pulses - first_p >= 100 * START_FACTOR
         return ("second_reading_due" if due else "using_initial_factor"), None, None
 
@@ -120,6 +121,12 @@ class Flow:
         return round(sum(n for _, n in self.samples) / factor, 3), sustained
 
 
+class UnusualReading(ValueError):
+    def __init__(self, actual, estimate):
+        super().__init__("unusual_reading")
+        self.values = {"actual": f"{actual:.1f}", "estimate": f"{estimate:.1f}"}
+
+
 class Archive:
     def __init__(self, path):
         self.path = path
@@ -155,9 +162,87 @@ class Archive:
                   t INTEGER PRIMARY KEY, estimate REAL, reference REAL);
                 CREATE TABLE IF NOT EXISTS heartbeat (
                   id INTEGER PRIMARY KEY CHECK (id=1), t INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS export_progress (
+                  id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER, revision INTEGER NOT NULL);
+                INSERT OR IGNORE INTO export_progress VALUES(1,NULL,0);
+                CREATE TABLE IF NOT EXISTS export_ranges (
+                  start INTEGER PRIMARY KEY, stop INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS water_prices (
                   since INTEGER PRIMARY KEY, price REAL NOT NULL CHECK (price >= 0));
             """)
+
+    @staticmethod
+    def invalidate(db, start, stop=None):
+        """Enqueue already published hours. The revision also fences in-flight batches."""
+        (cursor,) = db.execute("SELECT cursor FROM export_progress").fetchone()
+        db.execute("UPDATE export_progress SET revision=revision+1")
+        if cursor is None:
+            return
+        (first,) = db.execute("SELECT MIN(t) FROM readings").fetchone()
+        start = max(start, first) // HOUR * HOUR
+        if start >= cursor:
+            return
+        stop = cursor if stop is None else min(cursor, stop)
+        if start >= stop:
+            return
+        overlaps = db.execute(
+            "SELECT MIN(start),MAX(stop) FROM export_ranges WHERE start<=? AND stop>=?",
+            (stop, start),
+        ).fetchone()
+        if overlaps[0] is not None:
+            db.execute(
+                "DELETE FROM export_ranges WHERE start<=? AND stop>=?", (stop, start)
+            )
+            start, stop = min(start, overlaps[0]), max(stop, overlaps[1])
+        db.execute("INSERT INTO export_ranges VALUES(?,?)", (start, stop))
+
+    def export_batch(self, end):
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            (first,) = db.execute("SELECT MIN(t) FROM readings").fetchone()
+            if first is None:
+                return None
+            first = first // HOUR * HOUR
+            cursor, revision = db.execute(
+                "SELECT cursor,revision FROM export_progress"
+            ).fetchone()
+            dirty = db.execute(
+                "SELECT start,stop FROM export_ranges ORDER BY start LIMIT 1"
+            ).fetchone()
+            start, stop = dirty or (first if cursor is None else cursor, end)
+            stop = min(stop, end, start + 336 * HOUR)
+            if start >= stop:
+                return None
+            return first, start, stop, revision, bool(dirty)
+
+    def acknowledge_export(self, start, stop, revision, dirty):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                db.execute("SELECT revision FROM export_progress").fetchone()[0]
+                != revision
+            ):
+                return
+            if dirty:
+                (old_stop,) = db.execute(
+                    "SELECT stop FROM export_ranges WHERE start=?", (start,)
+                ).fetchone()
+                db.execute("DELETE FROM export_ranges WHERE start=?", (start,))
+                if old_stop > stop:
+                    db.execute(
+                        "INSERT INTO export_ranges VALUES(?,?)", (stop, old_stop)
+                    )
+            else:
+                db.execute("UPDATE export_progress SET cursor=?", (stop,))
+
+    def export_cursor(self):
+        with closing(self.connect()) as db:
+            return db.execute("SELECT cursor FROM export_progress").fetchone()[0]
+
+    def repair_ranges(self, ranges):
+        with closing(self.connect()) as db, db:
+            for start, stop in ranges:
+                self.invalidate(db, start, stop)
 
     @staticmethod
     def price_at(db, t):
@@ -172,6 +257,7 @@ class Archive:
             raise ValueError("invalid_tariff")
         with closing(self.connect()) as db, db:
             if explicit or self.price_at(db, t) != price:
+                self.invalidate(db, t)
                 db.execute(
                     "INSERT OR REPLACE INTO water_prices VALUES (?,?)", (t, price)
                 )
@@ -196,7 +282,12 @@ class Archive:
 
     @staticmethod
     def curve(db):
-        return Curve(db.execute("SELECT t,p,v FROM readings ORDER BY t").fetchall())
+        return Curve(
+            db.execute("""
+            SELECT r.t,r.p,r.v,(SELECT boot FROM points WHERE t<=r.t ORDER BY t DESC LIMIT 1)
+            FROM readings r ORDER BY r.t
+        """).fetchall()
+        )
 
     @staticmethod
     def last(db, t):
@@ -238,10 +329,13 @@ class Archive:
                     "INSERT OR REPLACE INTO points VALUES(?,?,?,?,?,?)", (t, *row)
                 )
 
-    def record(self, t, value, now, replace=False, expected=None):
+    def record(
+        self, t, value, now, replace=False, expected=None, confirm_unusual=False
+    ):
         if not math.isfinite(value) or value < 0 or t > now:
             raise ValueError("invalid_reading")
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             point = self.last(db, t)
             if not point or not point[5]:
                 raise ValueError("no_sample")
@@ -253,15 +347,21 @@ class Archive:
             if existing and not replace:
                 raise ValueError("reading_exists")
             prev = db.execute(
-                "SELECT v FROM readings WHERE t<? ORDER BY t DESC LIMIT 1", (t,)
+                "SELECT v,t,p FROM readings WHERE t<? ORDER BY t DESC LIMIT 1", (t,)
             ).fetchone()
             nxt = db.execute(
-                "SELECT v FROM readings WHERE t>? ORDER BY t LIMIT 1", (t,)
+                "SELECT v,t FROM readings WHERE t>? ORDER BY t LIMIT 1", (t,)
             ).fetchone()
             if (prev and value < prev[0]) or (nxt and value > nxt[0]):
                 raise ValueError("reading_order")
+            curve = self.curve(db)
+            if prev and not confirm_unusual:
+                actual = (value - prev[0]) * 1000
+                estimated = (point[1] - prev[2]) / curve.factor
+                if abs(actual - estimated) > max(100, 0.5 * estimated):
+                    raise UnusualReading(actual, estimated)
             if not existing:
-                estimate, _, _ = self.curve(db).point(t, point[1])
+                estimate, _, _ = curve.point(t, point[1])
                 db.execute(
                     "INSERT INTO reading_estimates VALUES(?,?,?)",
                     (t, estimate, prev[0] if prev else None),
@@ -269,6 +369,23 @@ class Archive:
             db.execute(
                 "INSERT OR REPLACE INTO readings VALUES(?,?,?)", (t, point[1], value)
             )
+
+            # Reconciliation affects the adjacent intervals. A tariff boundary in
+            # those intervals can change cumulative cost for all later hours.
+            start = prev[1] if prev else t
+            stop = None
+            if prev and nxt:
+                tariff_change = db.execute(
+                    "SELECT 1 FROM water_prices WHERE since>? AND since<=? LIMIT 1",
+                    (start, nxt[1]),
+                ).fetchone()
+                if not tariff_change:
+                    stop = (nxt[1] // HOUR + 1) * HOUR
+            self.invalidate(db, start, stop)
+            if stop is not None and not math.isclose(
+                curve.factor, self.curve(db).factor, rel_tol=1e-14
+            ):
+                self.invalidate(db, curve.times[-1])
 
     def journal(self, before=None, limit=25):
         with closing(self.connect()) as db:

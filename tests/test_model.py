@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "custom_components/gwf_meter")
 )
-from model import HOUR, Archive
+from model import HOUR, Archive, UnusualReading
 
 
 class ReadingReminderTest(unittest.TestCase):
@@ -52,9 +52,51 @@ class ArchiveTest(unittest.TestCase):
         self.anchor(5, 123)
         self.assertEqual(self.store.snapshot(5)["calibration_status"], "second_reading_due")
         self.anchor(6, 123.1)
-        view = self.store.snapshot(6)
+        self.assertNotEqual(self.store.snapshot(6)["calibration_status"], "calibrated")
+        self.frame(7, 11280)
+        self.anchor(8, 123.2)
+        view = self.store.snapshot(8)
         self.assertEqual((view["calibration_status"], view["reference_litres"], view["reference_pulses"]),
                          ("calibrated", 100, 3140))
+
+    def test_gap_confirmation_and_factor(self):
+        self.frame(1, 0)
+        self.anchor(1, 100)
+        self.frame(2, 3140)
+        self.anchor(2, 100.1)
+        with self.assertRaises(UnusualReading) as warning:
+            self.anchor(3, 112.5)
+        self.assertEqual(warning.exception.values["estimate"], "0.0")
+        self.assertEqual(self.store.snapshot(3)["readings"], 2)
+        self.store.record(3, 100.2, 4, confirm_unusual=True)
+        self.frame(4, 6280)
+        view = self.store.snapshot(4)
+        self.assertAlmostEqual(view["factor"], 31.4)
+        self.assertAlmostEqual(view["volume"], 100.3)
+        self.frame(5, 3000, "0000000b", base=6280)
+        self.anchor(5, 100.4)
+        self.assertAlmostEqual(self.store.snapshot(5)["reference_litres"], 100)
+
+    def test_export_progress_survives_restart_and_concurrent_edit(self):
+        for h in range(8):
+            self.frame(h * HOUR, 3140 * h)
+        self.anchor(0, 20)
+        self.anchor(4 * HOUR, 20.4)
+        end = 8 * HOUR
+        _, a, b, revision, dirty = self.store.export_batch(end)
+        self.store.acknowledge_export(a, b, revision, dirty)
+        reopened = Archive(self.store.path)
+        reopened.init()
+        self.assertIsNone(reopened.export_batch(end))
+        self.anchor(2 * HOUR, 20.23)
+        _, a, b, revision, dirty = reopened.export_batch(end)
+        self.assertEqual((a, b, dirty), (0, 5 * HOUR, True))
+        self.store.set_price(HOUR, 4.0)
+        self.store.acknowledge_export(a, b, revision, dirty)
+        _, a, b, revision, dirty = reopened.export_batch(end)
+        self.assertEqual((a, b), (0, end))
+        reopened.acknowledge_export(a, b, revision, dirty)
+        self.assertEqual(reopened.export_batch(9 * HOUR)[1:3], (end, 9 * HOUR))
 
     def test_global_factor_and_independent_segments(self):
         for t, n in [(10, 100), (30, 414), (50, 1042), (70, 1984), (90, 2612)]:
@@ -143,7 +185,7 @@ class ArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.anchor(HOUR + 50, 10.05)
         self.frame(2 * HOUR, 40)
-        self.anchor(2 * HOUR + 5, 10.12)
+        self.store.record(2 * HOUR + 5, 10.12, 3 * HOUR, confirm_unusual=True)
         hours = self.store.hours(0, 3 * HOUR)
         self.assertIsNone(hours[1][1])
         self.assertEqual(hours[1][2], 0)
