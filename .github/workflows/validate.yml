@@ -6,7 +6,7 @@ jobs:
   hassfest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: home-assistant/actions/hassfest@master
   hacs:
     runs-on: ubuntu-latest
@@ -17,19 +17,19 @@ jobs:
   archive:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: python -m unittest discover -s tests -v
   home-assistant-upgrade:
     runs-on: ubuntu-latest
     container: ghcr.io/home-assistant/home-assistant:2026.12.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: python tests/ha_core_smoke.py
   reader-firmware:
     runs-on: ubuntu-latest
     container: ghcr.io/esphome/esphome:2026.11.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Compile the public reader with test credentials
         run: |
           cat > esphome/secrets.yaml <<'EOF'

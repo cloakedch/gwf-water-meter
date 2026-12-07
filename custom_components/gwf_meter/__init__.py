@@ -45,6 +45,8 @@ from .model import (
 from .statistic_migration import async_migrate_statistics
 from .statistics_export import missing_ranges, write_batch
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 _LOGGER = logging.getLogger(__name__)
 SIGNAL = DOMAIN + "_updated"
 
