@@ -11,7 +11,7 @@ The integration provides English and German translations for setup, options, ent
 
 | Energy dashboard setting | What to select | Unit |
 | --- | --- | --- |
-| Water consumption | **Water consumption - corrected** (`gwf_meter:water_consumption`) | m³ |
+| Water consumption | **Water consumption** (`gwf_meter:water_consumption`) | m³ |
 | Water cost | Use an existing total cost statistic: **GWF corrected water cost** (`gwf_meter:water_cost`) | CHF |
 | Flow rate (optional) | **Water flow** from the integration | L/min |
 

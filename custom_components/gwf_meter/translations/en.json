@@ -276,7 +276,7 @@
         "wait_hour": "No completed water hour has been published yet. Check again after the next full hour. If still missing, check Recorder and the integration logs.",
         "statistics_ok": "Hourly consumption is present in Recorder.",
         "source_ok": "The corrected consumption statistic is configured as a water source.",
-        "source_missing": "In the Energy dashboard settings, add a water source and select Water consumption - corrected (gwf_meter:water_consumption).",
+        "source_missing": "In the Energy dashboard settings, add a water source and select Water consumption (gwf_meter:water_consumption).",
         "raw_duplicate": "This meter is counted twice. Remove its raw water source and keep the corrected source.",
         "raw_only": "Replace this reader’s raw water source with the corrected statistic.",
         "raw_unknown": "The reader’s raw sensor could not be identified. Check manually for a second water source for this meter.",

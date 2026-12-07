@@ -15,7 +15,7 @@ from .const import DOMAIN, WATER_CONSUMPTION_ID, WATER_COST_ID
 from .model import HOUR
 
 SERIES = {
-    WATER_CONSUMPTION_ID: ("Water consumption - corrected", "m³", "volume"),
+    WATER_CONSUMPTION_ID: ("Water consumption", "m³", "volume"),
     WATER_COST_ID: ("GWF corrected water cost", "CHF", None),
 }
 

@@ -276,7 +276,7 @@
         "wait_hour": "Es ist noch keine abgeschlossene Wasserstunde veröffentlicht. Prüfe nach der nächsten vollen Stunde erneut. Fehlt sie weiterhin, prüfe Recorder und das Integrationsprotokoll.",
         "statistics_ok": "Der Recorder enthält stündliche Verbrauchswerte.",
         "source_ok": "Der korrigierte Verbrauch ist als Wasserquelle eingerichtet.",
-        "source_missing": "Füge unter Energie-Dashboard → Wasserquellen den korrigierten Verbrauch (gwf_meter:water_consumption) hinzu.",
+        "source_missing": "Füge unter Energie-Dashboard → Wasserquellen die Wasserquelle „Water consumption“ (gwf_meter:water_consumption) hinzu.",
         "raw_duplicate": "Dieser Zähler wird doppelt erfasst. Entferne seine Rohwert-Wasserquelle und behalte den korrigierten Verbrauch.",
         "raw_only": "Ersetze die Rohwert-Wasserquelle dieses Lesers durch den korrigierten Verbrauch.",
         "raw_unknown": "Der Rohwertsensor dieses Lesers konnte nicht identifiziert werden. Prüfe manuell, ob der Zähler als zweite Wasserquelle erfasst ist.",
