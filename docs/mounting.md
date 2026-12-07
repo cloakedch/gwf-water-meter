@@ -4,7 +4,15 @@
 
 ## Check the meter before printing
 
-Measure the circular plastic register away from the projecting reading head. The reference register is 72 mm in diameter and has a 15 mm exposed sidewall. The brass body extends about 7 mm beyond it. Find a section where a handheld magnetometer shows repeating swings during a draw and settles when the water stops. Mark that spot. Keep the register readable and leave clearance for the utility's reader and lid throughout its swing.
+Measure the circular plastic register away from the projecting reading head. The reference register is 72 mm in diameter and has a 15 mm exposed sidewall. The brass body extends about 7 mm beyond it.
+
+A smartphone with a built-in magnetometer is enough for this first check. Open a magnetometer app that plots the **X, Y and Z** magnetic field over time in µT, such as [phyphox’s Magnetic field experiment](https://phyphox.org/experiment/magnetic-field/). Remove any magnetic case or attached wallet before testing.
+
+![Top and side views of a phone held beside the plastic register, with its magnetometer at ring height. An example trace is quiet with the tap closed, cycles slowly and then faster as flow increases, and settles when the tap closes.](img/phone-meter-test.svg)
+
+1. **Find a spot.** Run a tap slowly. Hold the back of the phone close to the curved side of the plastic ring, with the screen facing out. The magnetometer’s location varies by phone. Try different parts of the phone against the same spot, then try another spot around the ring. Pause after each move and look for several repeating swings on at least one axis. Moving or tilting the phone also changes the reading.
+2. **Test with the phone still.** Keep the best position and orientation fixed for one recording. Have someone close the tap, open it to a steady trickle, increase the flow, then close it again. Check that the dial stops when the tap is closed. Watch the axis with the clearest swings. It should settle at rest, repeat during the trickle, cycle faster at higher flow and settle again when the dial stops.
+3. **Mark the spot on the ring** if you can reproduce that pattern. Leave the dial readable and the utility reading head and lid free to move. If no axis shows a clear pattern, repeat with another phone position or check with the MMC5603 before printing. Use the [reader’s own signal test](setup.md#verify-and-calibrate) to set its thresholds after mounting.
 
 ## Print list
 

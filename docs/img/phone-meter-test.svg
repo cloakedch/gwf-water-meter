@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 548" width="840" height="548" role="img" aria-labelledby="title desc">
+  <title id="title">Checking a water meter with a phone magnetometer</title>
+  <desc id="desc">In the top view the back of the phone lies tangent to the circular register, away from the utility coupler. A side detail shows the phone's sensor level with the exposed plastic ring just above the brass shoulder. A schematic graph for one axis is steady, oscillates slowly, oscillates more rapidly and settles again as the tap closes.</desc>
+  <defs>
+    <g id="sensor">
+      <circle r="9" fill="#fff" stroke="#a64a22" stroke-width="2"/>
+      <circle r="4" fill="#a64a22"/>
+    </g>
+  </defs>
+  <rect width="840" height="548" rx="16" fill="#f5f7f4"/>
+  <g font-family="DejaVu Sans,Arial,sans-serif" fill="#17383c">
+    <text x="28" y="42" font-size="27" font-weight="bold">Find the magnetic signal with a phone</text>
+    <rect x="24" y="62" width="386" height="248" rx="10" fill="#fff"/>
+    <rect x="422" y="62" width="394" height="248" rx="10" fill="#fff"/>
+    <g font-size="18" font-weight="bold">
+      <text x="40" y="91">Top view</text>
+      <text x="438" y="91">Side detail</text>
+    </g>
+
+    <!-- From above the upright phone is seen edge-on. -->
+    <circle cx="154" cy="200" r="76" fill="#bf9b61"/>
+    <circle cx="154" cy="200" r="65" fill="#bac5c5" stroke="#566f71" stroke-width="2"/>
+    <circle cx="154" cy="200" r="58" fill="#447fa1"/>
+    <rect x="136" y="125" width="36" height="27" rx="5" fill="#306888"/>
+    <circle cx="154" cy="129" r="9" fill="#6095b1" stroke="#326789" stroke-width="2"/>
+    <rect x="220" y="106" width="18" height="184" rx="7" fill="#263f47"/>
+    <path d="M235 116v163" stroke="#84c3cb" stroke-width="2.5"/>
+    <use href="#sensor" x="224" y="199"/>
+    <g fill="none" stroke="#53696a" stroke-width="1.5">
+      <path d="M231 195l21-23h13"/>
+      <path d="M238 245h27"/>
+    </g>
+    <g font-size="15">
+      <text x="270" y="170">Sensor near</text><text x="270" y="190">the ring</text>
+      <text x="270" y="244">Screen</text><text x="270" y="264">faces out</text>
+    </g>
+
+    <!-- Side section through the contact point; the phone clears the brass shoulder. -->
+    <path d="M454 232h182v11l-20 26H454z" fill="#bf9b61" stroke="#937447" stroke-width="1.5"/>
+    <path d="M454 186h160v46H454z" fill="#c4cecb" stroke="#728587" stroke-width="1.5"/>
+    <path d="M454 173h150q10 0 10 9v4H454z" fill="#447fa1"/>
+    <rect x="616" y="107" width="19" height="123" rx="6" fill="#263f47"/>
+    <path d="M632 116v103" stroke="#84c3cb" stroke-width="2.5"/>
+    <use href="#sensor" x="620" y="209"/>
+    <path d="M628 205l21-23h12" fill="none" stroke="#53696a" stroke-width="1.5"/>
+    <g font-size="15">
+      <text x="666" y="177">Align sensor</text><text x="666" y="197">with sidewall</text>
+      <text x="469" y="214">Plastic ring</text>
+      <text x="469" y="255">Brass body</text>
+      <text x="438" y="294" fill="#495f63">Sensor position varies by phone.</text>
+    </g>
+
+    <rect x="24" y="322" width="792" height="204" rx="10" fill="#fff"/>
+    <text x="40" y="353" font-size="18" font-weight="bold">Keep the phone still while changing the flow</text>
+    <text x="40" y="380" fill="#495f63" font-size="15">Illustrative trace · one magnetic-field axis (µT)</text>
+    <rect x="208" y="397" width="368" height="77" fill="#eef6f4"/>
+    <path d="M52 438h725" stroke="#cfdbd8" stroke-dasharray="4 5"/>
+    <path d="M208 397v77m173-77v77m195-77v77" stroke="#c1d2cf" stroke-dasharray="4 4"/>
+    <path d="M52 438l16-1 14 2 16-1 22 1 18-2 19 1 24 1 27-1
+             q10-48 21 0t21 0t21 0t21 0t21 0t21 0t21 0t18 0
+             q6-48 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0
+             l13 6 22-1 19 1 19-1 22 1 19-1 20 1 20-1 38 0"
+          fill="none" stroke="#126e72" stroke-width="3" stroke-linecap="round"/>
+    <path d="M52 475h725l-7-4m7 4-7 4" fill="none" stroke="#687c7c" stroke-width="1.4"/>
+    <g font-size="15" text-anchor="middle">
+      <text x="130" y="501">Tap closed</text><text x="294" y="501">Slow draw</text>
+      <text x="479" y="501">Faster draw</text><text x="674" y="501">Tap closed</text>
+    </g>
+  </g>
+</svg>

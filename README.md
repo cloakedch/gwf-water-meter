@@ -20,7 +20,6 @@ Look for **MTK3coder MP** on the lower left rim and **GWF**, **MultiProtocol**, 
 | Print the housings and fit them | [Mounting and printing guide](docs/mounting.md) · [Six STL files](hardware/stl) · [Editable OpenSCAD model](hardware/enclosures.scad) |
 | Flash and calibrate the reader | [Setup and calibration](docs/setup.md) · [ESPHome firmware](esphome/water-meter.yaml) |
 | Install and use the integration | [Marketplace installation and operation](docs/home-assistant.md) |
-| Maintain or develop the integration | [Development and switching installation methods](docs/development.md) |
 
 The Home Assistant integration includes English and German UI translations.
 
@@ -28,7 +27,7 @@ The Home Assistant integration includes English and German UI translations.
 
 ![Sensor position, brass support and utility reading head](docs/img/mounting.svg)
 
-The mount was designed for a **72 mm circular plastic register**, **15 mm** of exposed ring height and a brass shoulder projecting about **7 mm**. Measure the round section away from the projecting utility reading head. Hold a magnetometer against the ring and compare still water with slow and fast draws. Mounting position affects the thresholds. Other meters marked “GWF” may have different geometry or no usable signal.
+The mount was designed for a **72 mm circular plastic register**, **15 mm** of exposed ring height and a brass shoulder projecting about **7 mm**. Measure the round section away from the projecting utility reading head. You can use a smartphone with a magnetometer to find the mounting spot. See [how to hold the phone and compare the signal with the tap off and running](docs/mounting.md#check-the-meter-before-printing). Mounting position affects the thresholds. Other meters marked “GWF” may have different geometry or no usable signal.
 
 ## Install in Home Assistant
 
