@@ -45,6 +45,14 @@ globals:
     restore_value: false
     initial_value: '0'
 
+  - id: pulse_armed
+    type: bool
+    initial_value: 'false'
+
+  - id: valid_sample_seen
+    type: bool
+    initial_value: 'false'
+
   - id: test_active
     type: bool
     initial_value: 'false'
@@ -56,6 +64,23 @@ globals:
     type: bool
   - id: test_cycles
     type: int
+
+# Supervise actual I2C samples even if the sensor stops calling on_value entirely.
+binary_sensor:
+  - platform: template
+    id: magnetic_sensor_problem
+    name: "Magnetic sensor problem"
+    device_class: problem
+    entity_category: diagnostic
+
+interval:
+  - interval: 10s
+    startup_delay: 10s
+    then:
+      - lambda: |-
+          if (!id(valid_sample_seen)) id(pulse_armed) = false;
+          id(magnetic_sensor_problem).publish_state(!id(valid_sample_seen));
+          id(valid_sample_seen) = false;
 
 button:
   - platform: template
@@ -102,8 +127,8 @@ sensor:
       on_value:
         then:
           - lambda: |-
-              static bool armed = false;
               if (!std::isfinite(x)) return;
+              id(valid_sample_seen) = true;
               if (id(test_active)) {
                 id(test_min) = std::min(id(test_min), x);
                 id(test_max) = std::max(id(test_max), x);
@@ -115,11 +140,11 @@ sensor:
                 }
               }
               if (x <= ${low_threshold}f) {
-                armed = true;
-              } else if (armed && x >= ${high_threshold}f) {
+                id(pulse_armed) = true;
+              } else if (id(pulse_armed) && x >= ${high_threshold}f) {
                 ++id(total_pulses);
                 ++id(pulses_since_boot);
-                armed = false;
+                id(pulse_armed) = false;
               }
 
   - platform: adc
@@ -147,6 +172,8 @@ text_sensor:
     entity_category: diagnostic
     update_interval: 15s
     lambda: |-
+      if (!id(magnetic_sensor_problem).has_state() || id(magnetic_sensor_problem).state)
+        return std::string("unavailable");
       static const uint32_t boot = esphome::random_uint32();
       const auto session_count = id(pulses_since_boot);
       char packet[64];

@@ -19,3 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python -m unittest discover -s tests -v
+  home-assistant-upgrade:
+    runs-on: ubuntu-latest
+    container: ghcr.io/home-assistant/home-assistant:2026.12.0
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tests/ha_core_smoke.py
+  reader-firmware:
+    runs-on: ubuntu-latest
+    container: ghcr.io/esphome/esphome:2026.11.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile the public reader with test credentials
+        run: |
+          cat > esphome/secrets.yaml <<'EOF'
+          wifi_ssid: test-network
+          wifi_password: test-network-only
+          water_meter_api_key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+          water_meter_ota_password: test-ota-only
+          EOF
+          esphome compile esphome/water-meter.yaml

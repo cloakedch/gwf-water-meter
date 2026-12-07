@@ -5,10 +5,10 @@ from homeassistant import config_entries
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DEFAULT_ALARM_MINUTES, DOMAIN, MAX_ALARM_MINUTES
 from .model import MAX_PRICE, PACKET
 
 
@@ -39,17 +39,24 @@ class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 and not PACKET.fullmatch(state.state)
             ):
                 errors["source"] = "invalid_source"
-            elif entry is not None:
-                return self.async_update_reload_and_abort(entry, data_updates=user_input)
             else:
-                return self.async_create_entry(title="GWF Water Meter", data=user_input)
+                source = user_input["source"]
+                registered = er.async_get(self.hass).async_get(source)
+                data = {
+                    "source": source,
+                    "source_registry_id": registered.id if registered else None,
+                }
+                if entry is not None:
+                    return self.async_update_and_abort(entry, data_updates=data)
+                return self.async_create_entry(title="GWF Water Meter", data=data)
         return self.async_show_form(
             step_id=step,
             errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        "source", default=entry.data["source"] if entry else vol.UNDEFINED
+                        "source",
+                        default=entry.data["source"] if entry else vol.UNDEFINED,
                     ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor", integration="esphome"
@@ -88,7 +95,50 @@ class MeterOptions(config_entries.OptionsFlow):
         return self.config_entry.runtime_data
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["journal", "tariff"])
+        return self.async_show_menu(
+            step_id="init", menu_options=["journal", "tariff", "continuous_use_alarm"]
+        )
+
+    async def async_step_continuous_use_alarm(self, user_input=None):
+        options = self.config_entry.options
+        errors = {}
+        if user_input is not None:
+            minutes = user_input["alarm_duration_minutes"]
+            if minutes.is_integer() and 1 <= minutes <= MAX_ALARM_MINUTES:
+                return self.async_create_entry(
+                    title="",
+                    data={
+                        **options,
+                        **user_input,
+                        "alarm_duration_minutes": int(minutes),
+                    },
+                )
+            errors["alarm_duration_minutes"] = "invalid_duration"
+        return self.async_show_form(
+            step_id="continuous_use_alarm",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "alarm_enabled", default=options.get("alarm_enabled", True)
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        "alarm_duration_minutes",
+                        default=options.get(
+                            "alarm_duration_minutes", DEFAULT_ALARM_MINUTES
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=1,
+                            max=MAX_ALARM_MINUTES,
+                            step=1,
+                            unit_of_measurement="min",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                }
+            ),
+        )
 
     async def async_step_journal(self, user_input=None):
         rows = await self.meter.job(self.meter.archive.journal, self.pages[-1], 21)

@@ -30,7 +30,8 @@
         "title": "GWF Water Meter",
         "menu_options": {
           "journal": "Reading journal and corrections",
-          "tariff": "Tariff with effective date"
+          "tariff": "Tariff with effective date",
+          "continuous_use_alarm": "Continuous water use alarm"
         }
       },
       "journal": {
@@ -54,6 +55,14 @@
           "date": "Effective from",
           "price": "Combined water and wastewater price"
         }
+      },
+      "continuous_use_alarm": {
+        "title": "Continuous water use alarm",
+        "description": "The alarm reports sustained water use. A gap of more than one minute between pulses resets the timer.",
+        "data": {
+          "alarm_enabled": "Enable alarm",
+          "alarm_duration_minutes": "Duration in minutes"
+        }
       }
     },
     "error": {
@@ -64,7 +73,8 @@
       "reading_changed": "This reading has changed. Reopen the journal.",
       "reading_exists": "A reading already exists at this time. Select Replace to edit it.",
       "reading_order": "The reading must be between the adjacent meter readings.",
-      "invalid_range": "Invalid time range or page size."
+      "invalid_range": "Invalid time range or page size.",
+      "invalid_duration": "Enter a whole number from 1 to 10080 minutes."
     },
     "abort": {
       "empty_journal": "No readings have been saved yet."
@@ -128,6 +138,26 @@
       },
       "calibration_factor": {
         "name": "Calibration factor"
+      },
+      "calibration_status": {
+        "name": "Calibration status",
+        "state": {
+          "awaiting_first_reading": "Waiting for first reading",
+          "using_initial_factor": "Using initial factor",
+          "second_reading_due": "Another reading is due",
+          "calibrated": "Calibrated"
+        },
+        "state_attributes": {
+          "reference_litres": {
+            "name": "Measured difference (L)"
+          },
+          "reference_pulses": {
+            "name": "Reference pulse count"
+          },
+          "pulses_per_litre": {
+            "name": "Pulses per litre"
+          }
+        }
       }
     },
     "number": {
@@ -195,7 +225,15 @@
   "issues": {
     "continuous_use": {
       "title": "Continuous water use detected",
-      "description": "Water pulses have continued for two hours with no gap longer than one minute. Check whether water is being used intentionally."
+      "description": "Water pulses have continued for at least {minutes} minutes. Check whether water is being used intentionally."
+    },
+    "calibration_reminder": {
+      "title": "Take another water meter reading",
+      "description": "At least 100 litres have been estimated since the reference reading. Read the mechanical dial with the water off and save the reading."
+    },
+    "calibration_complete": {
+      "title": "Water meter calibrated",
+      "description": "Measured difference: {litres} L. Recorded pulses: {pulses}. Calibration factor: {factor} pulses/L."
     }
   }
 }

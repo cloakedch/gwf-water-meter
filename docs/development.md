@@ -11,7 +11,7 @@ Use an isolated Home Assistant configuration for development and install tagged 
 
 For a development instance, copy or symlink the integration directory into the test configuration. Use synthetic data or a separate archive. Run the model suite with `python -m unittest discover -s tests -v`. With Home Assistant Core 2026.12.0 and its runtime dependencies installed, run `python tests/ha_core_smoke.py` for setup, historical statistics, UI actions and a cold restart. The smoke test creates its own temporary configuration.
 
-### Update an existing reader to version 1.3.0
+### Update an existing reader
 
 Record its raw counter and pulse-source entity. Keep the board, network configuration, API encryption, OTA settings and calibrated thresholds. Replace the old reader logic and raw sensor with the complete tagged package. Do not load a second copy of its sensor or pulse counter.
 
@@ -19,12 +19,12 @@ Record its raw counter and pulse-source entity. Keep the board, network configur
 packages:
   reader:
     url: https://github.com/cloakedch/gwf-water-meter
-    ref: v1.3.0
+    ref: v1.4.0
     files: [esphome/packages/reader.yaml]
 ```
 
-The default node name is `water-meter-reader` and its friendly name is `Water Meter Reader`. If renaming an existing node, use its current address for the first OTA installation. The package restores the old reader's flash checkpoint before polling the magnetic sensor. Verify the raw counter after reboot. If Home Assistant generates a different pulse-source entity, use **Reconfigure** on the existing GWF Water Meter entry and select **Water pulse data**. Check the raw sensor's history and update any local dashboard or automation references to renamed reader entities.
+The default node name is `water-meter-reader` and its friendly name is `Water Meter Reader`. If renaming an existing node, use its current address for the first OTA installation. The package restores the old reader's flash checkpoint before polling the magnetic sensor. Verify the raw counter after reboot. The integration follows renames of the same registry entry. If a replacement reader creates a different pulse-source entity, use **Reconfigure** on the existing GWF Water Meter entry and select **Water pulse data**. Check the raw sensor's history and update any local dashboard or automation references to renamed reader entities.
 
 ## Releases
 
-Use a lowercase `v` prefix for every Git tag and GitHub release title (for example, `v1.2.1`). The integration manifest contains the matching numeric version (`1.2.1`). Run the model suite, Home Assistant smoke test, Hassfest and HACS validation. Publish a full release from the tested commit. The Marketplace installs only the integration directory; the CAD, instructions and ESPHome source stay in GitHub. See the [official publishing guide](https://contributors.home-assistant.io/marketplace/guides/integrations/).
+Use a lowercase `v` prefix for every Git tag and GitHub release title (for example, `v1.2.1`). The integration manifest contains the matching numeric version (`1.2.1`). Run the model suite, Home Assistant smoke test, Hassfest and HACS validation. Wait for the model suite, cold-upgrade smoke test, firmware compilation, Hassfest and HACS checks on the release commit to pass before publishing its tag and release. The Marketplace installs only the integration directory; the CAD, instructions and ESPHome source stay in GitHub. See the [official publishing guide](https://contributors.home-assistant.io/marketplace/guides/integrations/).

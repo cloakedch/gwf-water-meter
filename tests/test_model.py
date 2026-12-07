@@ -24,6 +24,21 @@ class ArchiveTest(unittest.TestCase):
     def anchor(self, t, v, replace=False):
         self.store.record(t, v, 10 * HOUR, replace)
 
+    def test_calibration_status_and_reference_interval(self):
+        self.assertEqual(self.store.snapshot(1)["calibration_status"], "awaiting_first_reading")
+        self.frame(1, 5000)
+        self.anchor(2, 123)
+        self.frame(3, 8139)
+        self.assertEqual(self.store.snapshot(3)["calibration_status"], "using_initial_factor")
+        self.frame(4, 8140)
+        self.assertEqual(self.store.snapshot(4)["calibration_status"], "second_reading_due")
+        self.anchor(5, 123)
+        self.assertEqual(self.store.snapshot(5)["calibration_status"], "second_reading_due")
+        self.anchor(6, 123.1)
+        view = self.store.snapshot(6)
+        self.assertEqual((view["calibration_status"], view["reference_litres"], view["reference_pulses"]),
+                         ("calibrated", 100, 3140))
+
     def test_global_factor_and_independent_segments(self):
         for t, n in [(10, 100), (30, 414), (50, 1042), (70, 1984), (90, 2612)]:
             self.frame(t, n)
@@ -190,6 +205,8 @@ class ArchiveTest(unittest.TestCase):
         for t in range(100_000, 100_000 + 2 * HOUR + 1, 15_000):
             flow.observe(t, "a", 1100 + t)
         self.assertTrue(flow.values(t, 100)[1])
+        self.assertFalse(flow.values(t, 100, 3 * HOUR)[1])
+        self.assertTrue(flow.values(t, 100, 60_000)[1])
         self.assertEqual(flow.values(t + 60_001, 100), (0.0, False))
         flow.observe(t + 60_002, "a", 1101 + t)
         self.assertFalse(flow.values(t + 60_002, 100)[1])

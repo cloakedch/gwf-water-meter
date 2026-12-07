@@ -30,7 +30,8 @@
         "title": "GWF Wasserzähler",
         "menu_options": {
           "journal": "Ableseprotokoll und Korrektur",
-          "tariff": "Tarif mit Gültigkeitsdatum"
+          "tariff": "Tarif mit Gültigkeitsdatum",
+          "continuous_use_alarm": "Alarm bei Dauerverbrauch"
         }
       },
       "journal": {
@@ -54,6 +55,14 @@
           "date": "Gültig ab",
           "price": "Gesamtpreis für Wasser und Abwasser"
         }
+      },
+      "continuous_use_alarm": {
+        "title": "Alarm bei Dauerverbrauch",
+        "description": "Der Alarm meldet anhaltenden Wasserverbrauch. Eine Impulspause von mehr als einer Minute startet die Zeitmessung neu.",
+        "data": {
+          "alarm_enabled": "Alarm aktiv",
+          "alarm_duration_minutes": "Dauer in Minuten"
+        }
       }
     },
     "error": {
@@ -64,7 +73,8 @@
       "reading_changed": "Diese Ablesung wurde inzwischen geändert. Öffne das Ableseprotokoll erneut.",
       "reading_exists": "Für diesen Zeitpunkt gibt es bereits eine Ablesung. Aktiviere „Ersetzen“, um sie zu ändern.",
       "reading_order": "Der Zählerstand muss zwischen der vorherigen und der nächsten Ablesung liegen.",
-      "invalid_range": "Der Zeitraum oder die Anzahl der Messpunkte ist ungültig."
+      "invalid_range": "Der Zeitraum oder die Anzahl der Messpunkte ist ungültig.",
+      "invalid_duration": "Gib eine ganze Zahl zwischen 1 und 10080 Minuten ein."
     },
     "abort": {
       "empty_journal": "Es gibt noch keine gespeicherte Ablesung."
@@ -128,6 +138,26 @@
       },
       "calibration_factor": {
         "name": "Kalibrierfaktor"
+      },
+      "calibration_status": {
+        "name": "Kalibrierstatus",
+        "state": {
+          "awaiting_first_reading": "Erste Ablesung ausstehend",
+          "using_initial_factor": "Startwert wird verwendet",
+          "second_reading_due": "Weitere Ablesung empfohlen",
+          "calibrated": "Kalibriert"
+        },
+        "state_attributes": {
+          "reference_litres": {
+            "name": "Abgelesene Differenz (L)"
+          },
+          "reference_pulses": {
+            "name": "Gezählte Referenzimpulse"
+          },
+          "pulses_per_litre": {
+            "name": "Impulse pro Liter"
+          }
+        }
       }
     },
     "number": {
@@ -195,7 +225,15 @@
   "issues": {
     "continuous_use": {
       "title": "Dauerverbrauch erkannt",
-      "description": "Seit zwei Stunden wurden Wasserimpulse mit höchstens einer Minute Pause erfasst. Prüfe, ob gerade absichtlich Wasser bezogen wird."
+      "description": "Seit mindestens {minutes} Minuten werden durchgehend Wasserimpulse erfasst. Prüfe, ob absichtlich Wasser bezogen wird."
+    },
+    "calibration_reminder": {
+      "title": "Wasserzähler erneut ablesen",
+      "description": "Seit der Referenzablesung wurden mindestens 100 Liter geschätzt. Lies den mechanischen Zähler bei stillstehendem Wasser ab und speichere den Stand."
+    },
+    "calibration_complete": {
+      "title": "Wasserzähler kalibriert",
+      "description": "Abgelesene Differenz: {litres} L. Gezählte Impulse: {pulses}. Kalibrierfaktor: {factor} Impulse/L."
     }
   }
 }

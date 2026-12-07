@@ -29,7 +29,11 @@ Enter a new dial value to see the signed deviation in litres and as a percentage
 
 **Water tariff** saves an immediate change in CHF/m³. Include both volumetric water and wastewater charges when appropriate. The initial value is 3.20 CHF/m³; set your own tariff. To backdate or schedule a change use **Configure → Tariff with effective date**. The date starts at local midnight. Fixed fees are outside this calculation.
 
-**Water flow** averages the last minute. A sustained-use notification requires two hours of pulses with gaps no longer than one minute. Connectivity interruptions restart that observation. The Feather's battery sensor reports volts; the battery is optional.
+**Calibration status** shows whether the integration needs its first reading, is using the initial factor, recommends another reading, or has calculated a factor from dial readings. After roughly 100 estimated litres with the initial factor, a one-time notification prompts you to take another mechanical reading. Saving a usable reference shows the measured litres, corresponding pulse count and pulses per litre; these also remain on the status sensor. With several readings the factor uses the first and latest references.
+
+**Water flow** averages the last minute. Under **Configure → Continuous water use alarm**, enable or disable the alarm and set its duration in whole minutes (1 to 10,080). The default is enabled at 120 minutes. The binary sensor and notification use the same setting; flow and consumption measurements continue when the alarm is disabled. A gap longer than one minute between pulses or a disconnection resets the observation. The Feather's battery sensor reports volts; the battery is optional.
+
+The integration remembers the pulse source's Home Assistant registry identity. A renamed entity is followed automatically, including on restart. When replacing or deleting the original source, use **Reconfigure** to select the new reader explicitly.
 
 ## Actions and upgrades to version 1.3.0
 

@@ -32,6 +32,19 @@ class Curve:
             if pn > p0 and vn > v0:
                 self.factor = (pn - p0) / (1000 * (vn - v0))
 
+    def calibration(self, pulses):
+        """Report the same first-to-last interval used to derive the live factor."""
+        if not self.anchors:
+            return "awaiting_first_reading", None, None
+        _, first_p, first_v = self.anchors[0]
+        _, last_p, last_v = self.anchors[-1]
+        delta_p = last_p - first_p
+        litres = (last_v - first_v) * 1000
+        if delta_p > 0 and litres > 0:
+            return "calibrated", round(litres, 6), delta_p
+        due = pulses is not None and pulses - first_p >= 100 * START_FACTOR
+        return ("second_reading_due" if due else "using_initial_factor"), None, None
+
     def point(self, t, p):
         i = bisect_right(self.times, t) - 1
         if i < 0 or p is None:
@@ -65,7 +78,6 @@ class Flow:
     """Use only increments observed within one uninterrupted Feather session."""
 
     WINDOW = 60_000
-    ALERT_AFTER = 2 * HOUR
 
     def __init__(self):
         self.samples = deque()
@@ -86,14 +98,14 @@ class Flow:
             self.last_flow = t
             self.samples.append((t, delta))
 
-    def values(self, t, factor):
+    def values(self, t, factor, alert_after=2 * HOUR):
         while self.samples and self.samples[0][0] <= t - self.WINDOW:
             self.samples.popleft()
         if self.session is None or t - self.start < self.WINDOW:
             return None, None
         active = self.last_flow is not None and t - self.last_flow <= self.WINDOW
         sustained = bool(
-            active and self.last_flow - self.first_flow >= self.ALERT_AFTER
+            active and self.last_flow - self.first_flow >= alert_after
         )
         return round(sum(n for _, n in self.samples) / factor, 3), sustained
 
@@ -276,7 +288,11 @@ class Archive:
             point = self.last(db, now)
             p = point[1] if point else None
             volume, _, quality = curve.point(now, p)
+            calibration, litres, reference_pulses = curve.calibration(p)
             return {
+                "calibration_status": calibration,
+                "reference_litres": litres,
+                "reference_pulses": reference_pulses,
                 "volume": volume,
                 "factor": curve.factor,
                 "price": self.price_at(db, now),

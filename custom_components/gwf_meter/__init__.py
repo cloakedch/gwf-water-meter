@@ -27,7 +27,13 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PLATFORMS, WATER_CONSUMPTION_ID, WATER_COST_ID
+from .const import (
+    DEFAULT_ALARM_MINUTES,
+    DOMAIN,
+    PLATFORMS,
+    WATER_CONSUMPTION_ID,
+    WATER_COST_ID,
+)
 from .model import HOUR, PACKET, Archive, Flow
 from .statistic_migration import async_migrate_statistics
 
@@ -58,9 +64,10 @@ def timestamp(value):
 
 
 class Meter:
-    def __init__(self, hass, source):
+    def __init__(self, hass, entry):
         self.hass = hass
-        self.source = source
+        self.entry = entry
+        self.source = entry.data["source"]
         self.archive = Archive(hass.config.path("gwf_water.sqlite3"))
         self.lock = asyncio.Lock()
         self.export_lock = asyncio.Lock()
@@ -78,23 +85,39 @@ class Meter:
 
     async def refresh(self):
         self.view = await self.job(self.archive.snapshot, now_ms())
+        if (
+            self.view["calibration_status"] == "second_reading_due"
+            and self.view["online"]
+            and not self.entry.data.get("calibration_reminder_sent")
+        ):
+            self.notify("calibration_reminder")
+            self.hass.config_entries.async_update_entry(
+                self.entry, data={**self.entry.data, "calibration_reminder_sent": True}
+            )
         async_dispatcher_send(self.hass, SIGNAL)
 
     @callback
+    def notify(self, key, **values):
+        prefix = f"component.{DOMAIN}.issues.{key}"
+        persistent_notification.async_create(
+            self.hass,
+            self.notification_text[f"{prefix}.description"].format(**values),
+            title=self.notification_text[f"{prefix}.title"],
+            notification_id=f"gwf_meter_{'continuous_water_use' if key == 'continuous_use' else key}",
+        )
+
+    @callback
     def update_flow(self, t):
+        options = self.entry.options
+        minutes = options.get("alarm_duration_minutes", DEFAULT_ALARM_MINUTES)
+        enabled = options.get("alarm_enabled", True)
         was_active = self.sustained
-        self.flow_rate, self.sustained = self.flow.values(t, self.view["factor"])
+        self.flow_rate, sustained = self.flow.values(
+            t, self.view["factor"], minutes * 60_000
+        )
+        self.sustained = sustained if enabled else False
         if self.sustained and not was_active:
-            persistent_notification.async_create(
-                self.hass,
-                self.notification_text[
-                    f"component.{DOMAIN}.issues.continuous_use.description"
-                ],
-                title=self.notification_text[
-                    f"component.{DOMAIN}.issues.continuous_use.title"
-                ],
-                notification_id="gwf_meter_continuous_water_use",
-            )
+            self.notify("continuous_use", minutes=minutes)
 
     async def clock(self, when):
         async with self.lock:
@@ -139,8 +162,22 @@ class Meter:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key=str(err)
                 ) from err
+            previous = self.view.get("calibration_status")
             self.draft = None
             await self.refresh()
+            if (
+                previous != "calibrated"
+                and self.view["calibration_status"] == "calibrated"
+            ):
+                persistent_notification.async_dismiss(
+                    self.hass, "gwf_meter_calibration_reminder"
+                )
+                self.notify(
+                    "calibration_complete",
+                    litres=self.view["reference_litres"],
+                    pulses=self.view["reference_pulses"],
+                    factor=round(self.view["factor"], 4),
+                )
         await self.export(full=True)
 
     async def set_price(self, value, when=None):
@@ -322,7 +359,7 @@ async def async_migrate_entry(hass, entry):
 
 
 async def async_setup_entry(hass, entry):
-    meter = Meter(hass, entry.data["source"])
+    meter = Meter(hass, entry)
     meter.notification_text = await async_get_translations(
         hass, hass.config.language, "issues", {DOMAIN}
     )
@@ -333,14 +370,84 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN] = meter
     entry.runtime_data = meter
 
+    registry = er.async_get(hass)
+    unsubscribe = None
+    selected = None
+    alarm_options = entry.options
+
     @callback
     def changed(event):
+        if event.data["entity_id"] != meter.source:
+            return
         state = event.data.get("new_state")
         t = int(event.time_fired.timestamp() * 1000)
         hass.async_create_task(meter.feed(t, state))
 
-    entry.async_on_unload(async_track_state_change_event(hass, [meter.source], changed))
-    await meter.feed(now_ms(), hass.states.get(meter.source))
+    @callback
+    def bind_source():
+        nonlocal selected, unsubscribe
+        identity = entry.data.get("source_registry_id")
+        registered = registry.async_get(identity or entry.data["source"])
+        source = (
+            registered.entity_id
+            if registered
+            else (None if identity else entry.data["source"])
+        )
+        if registered and (source != entry.data["source"] or identity != registered.id):
+            hass.config_entries.async_update_entry(
+                entry,
+                data={
+                    **entry.data,
+                    "source": source,
+                    "source_registry_id": registered.id,
+                },
+            )
+        selected = (entry.data["source"], entry.data.get("source_registry_id"))
+        if unsubscribe:
+            unsubscribe()
+        meter.source = source
+        unsubscribe = (
+            async_track_state_change_event(hass, source, changed) if source else None
+        )
+
+    @callback
+    def registry_changed(event):
+        data = event.data
+        if (
+            data.get("old_entity_id") != entry.data["source"]
+            and data["entity_id"] != entry.data["source"]
+        ):
+            return
+        if data["action"] == "update" and "old_entity_id" not in data:
+            return
+        bind_source()
+        state = hass.states.get(meter.source) if meter.source else None
+        hass.async_create_task(meter.feed(now_ms(), state))
+
+    async def settings_changed(hass, updated):
+        nonlocal alarm_options
+        if selected != (updated.data["source"], updated.data.get("source_registry_id")):
+            hass.config_entries.async_schedule_reload(updated.entry_id)
+            return
+        if updated.options == alarm_options:
+            return
+        alarm_options = updated.options
+        async with meter.lock:
+            if meter.active and meter.view:
+                meter.update_flow(now_ms())
+                if not meter.sustained:
+                    persistent_notification.async_dismiss(
+                        hass, "gwf_meter_continuous_water_use"
+                    )
+                async_dispatcher_send(hass, SIGNAL)
+
+    entry.async_on_unload(
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_changed)
+    )
+    entry.async_on_unload(lambda: unsubscribe() if unsubscribe else None)
+    bind_source()
+    await meter.feed(now_ms(), hass.states.get(meter.source) if meter.source else None)
+    entry.async_on_unload(entry.add_update_listener(settings_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(
         async_track_utc_time_change(hass, meter.tick, minute=0, second=20)

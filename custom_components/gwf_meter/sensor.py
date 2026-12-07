@@ -29,6 +29,29 @@ class ReadingSensor(MeterEntity, SensorEntity):
         return self.key != "volume" or self.meter.view.get("online", False)
 
 
+class CalibrationStatus(MeterEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [
+        "awaiting_first_reading",
+        "using_initial_factor",
+        "second_reading_due",
+        "calibrated",
+    ]
+
+    @property
+    def native_value(self):
+        return self.meter.view["calibration_status"]
+
+    @property
+    def extra_state_attributes(self):
+        view = self.meter.view
+        return {
+            "reference_litres": view["reference_litres"],
+            "reference_pulses": view["reference_pulses"],
+            "pulses_per_litre": round(view["factor"], 6),
+        }
+
+
 class FlowSensor(MeterEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.VOLUME_FLOW_RATE
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -71,6 +94,7 @@ class PercentPreview(Preview):
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [
+            CalibrationStatus(entry, "calibration_status"),
             ReadingSensor(entry, "volume", "meter_reading", "m³"),
             Preview(entry, "reading_deviation"),
             PercentPreview(entry, "reading_deviation_percent"),

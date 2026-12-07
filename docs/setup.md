@@ -8,6 +8,8 @@
 4. For a new Feather select **Install → Plug into this computer**, then select the USB serial port. Once the device joins Wi-Fi, add its ESPHome integration in Home Assistant. Future firmware updates can use **Install → Wirelessly**.
 5. Find **Water pulse data**, **Start signal test** and **Signal test result** on the ESPHome device. No MQTT broker is required. The native API reports cumulative counts about every 15 seconds when they change.
 
+The reader exposes **Magnetic sensor problem** as a diagnostic binary sensor. A ten-second observation window without any finite Y-axis sample signals a fault. A steady magnetic field with the water off is healthy. While the fault is active, the pulse source reports unavailable. Counting resumes with the same counter when readings return. Water used while the magnetometer cannot measure pulses needs a mechanical reference to reconcile.
+
 ## Verify and calibrate
 
 Press **Start signal test** and draw water for 30 seconds. The result reports Y-axis minimum and maximum in µT and the number of complete crossings with a margin. The reference thresholds in the YAML are **−51.5 and −50.0 µT**. They depend on position, axis and orientation. Three cycles that cross both thresholds with 0.3 µT of additional margin produce “Good signal”.

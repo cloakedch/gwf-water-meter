@@ -72,16 +72,17 @@ async def main(folder, restarting=False):
             await hass.async_block_till_done()
             (entry,) = hass.config_entries.async_entries("gwf_meter")
             entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-            assert entry.version == 2 and len(entries) == 9
+            assert entry.version == 2 and len(entries) == 10
             assert {item.unique_id.removeprefix(f"{entry.entry_id}_") for item in entries} == {
                 "meter_reading", "water_flow", "calibration_factor", "reading_deviation",
                 "reading_deviation_percent", "water_tariff", "enter_meter_reading",
-                "continuous_use", "save_reading",
+                "continuous_use", "save_reading", "calibration_status",
             }
             assert (cfg / "gwf_water.sqlite3").exists()
             assert not (cfg / "gwf_wasser.sqlite3").exists()
             assert hass.states.get("sensor.custom_water_meter_reading") is not None
             assert entry.runtime_data.view["readings"] == 4
+            assert entry.options["alarm_duration_minutes"] == 20
             assert entry.runtime_data.view["price"] == 4.2
             assert entry.runtime_data.view["pulses"] == 6200
             assert not entry.runtime_data.view["online"]
@@ -138,6 +139,10 @@ async def main(folder, restarting=False):
         await energy.async_update(
             {"energy_sources": [water], "device_consumption_water": [washer]}
         )
+        source_row = er.async_get(hass).async_get_or_create(
+            "sensor", "esphome", "reader-pulses", suggested_object_id=SOURCE.split(".")[1]
+        )
+        assert source_row.entity_id == SOURCE
         result = await hass.config_entries.flow.async_init(
             "gwf_meter", context={"source": "user"}
         )
@@ -165,6 +170,7 @@ async def main(folder, restarting=False):
         registry = er.async_get(hass)
         entries = er.async_entries_for_config_entry(registry, entry.entry_id)
         assert {entity.entity_id for entity in entries} == {
+            "sensor.gwf_water_meter_calibration_status",
             "sensor.gwf_water_meter_meter_reading",
             "sensor.gwf_water_meter_water_flow",
             "sensor.gwf_water_meter_reading_deviation",
@@ -225,7 +231,11 @@ async def main(folder, restarting=False):
             )
 
         await anchor(start + 1000, 120.049)
+        assert meter.view["calibration_status"] == "second_reading_due"
+        assert entry.data["calibration_reminder_sent"]
         await anchor(start + 3 * H + 1000, 120.249)
+        assert meter.view["calibration_status"] == "calibrated"
+        assert meter.view["reference_pulses"] == 6000 and meter.view["reference_litres"] == 200
 
         async def hour_data():
             from sqlalchemy import text
@@ -300,6 +310,34 @@ async def main(folder, restarting=False):
             form = await options.async_init(entry.entry_id)
             return await options.async_configure(form["flow_id"], {"next_step_id": key})
 
+        alarm = await menu("continuous_use_alarm")
+        assert {k.schema: k.default() for k in alarm["data_schema"].schema} == {
+            "alarm_enabled": True, "alarm_duration_minutes": 120,
+        }
+        saved = await options.async_configure(
+            alarm["flow_id"], {"alarm_enabled": False, "alarm_duration_minutes": 15}
+        )
+        assert saved["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert meter.sustained is False and entry.options["alarm_duration_minutes"] == 15
+        # Isolate a steady, synthetic flow from the reader's live session.
+        original_flow = meter.flow
+        meter.flow = gwf.Flow()
+        t = gwf.now_ms()
+        for minute in range(17):
+            meter.flow.observe(t - (16 - minute) * 60_000, "test", minute * 30)
+        meter.update_flow(t)
+        assert meter.flow_rate > 0 and meter.sustained is False
+        alarm = await menu("continuous_use_alarm")
+        await options.async_configure(alarm["flow_id"], {"alarm_enabled": True, "alarm_duration_minutes": 15})
+        await hass.async_block_till_done()
+        assert meter.sustained is True
+        alarm = await menu("continuous_use_alarm")
+        await options.async_configure(alarm["flow_id"], {"alarm_enabled": True, "alarm_duration_minutes": 20})
+        await hass.async_block_till_done()
+        assert meter.sustained is False
+        meter.flow = original_flow
+
         journal = await menu("journal")
         choices = next(iter(journal["data_schema"].schema.values())).config["options"]
         assert len(choices) == 4 and "≈" in choices[0]["label"], choices
@@ -319,6 +357,17 @@ async def main(folder, restarting=False):
             (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:water_cost"
         )[1]
         assert latest < max(costs.values())
+        renamed_source = "sensor.renamed_water_pulse_data"
+        registry.async_update_entity(SOURCE, new_entity_id=renamed_source)
+        await hass.async_block_till_done()
+        assert meter.source == renamed_source and entry.data["source_registry_id"] == source_row.id
+        assert entry.data["source"] == renamed_source
+        hass.states.async_remove(SOURCE)  # The synthetic source has no ESPHome entity object.
+        hass.states.async_set(renamed_source, "a2345678:0:6200")
+        await hass.async_block_till_done()
+        assert meter.view["online"] and meter.view["pulses"] == 6200
+        registry.async_update_entity(renamed_source, new_entity_id=SOURCE)
+        await hass.async_block_till_done()
         new_source = "sensor.replacement_water_pulse_data"
         form = await hass.config_entries.flow.async_init(
             "gwf_meter", context={"source": "reconfigure", "entry_id": entry.entry_id}
@@ -368,6 +417,10 @@ def stage_v1_upgrade(folder):
         "enter_meter_reading": "eingabe", "water_tariff": "wassertarif",
         "continuous_use": "dauerverbrauch", "save_reading": "speichern",
     }
+    registry["data"]["entities"] = [
+        item for item in registry["data"]["entities"]
+        if item["platform"] != "gwf_meter" or item["translation_key"] != "calibration_status"
+    ]
     for item in registry["data"]["entities"]:
         if item["platform"] == "gwf_meter":
             prefix = entry["entry_id"] + "_"
