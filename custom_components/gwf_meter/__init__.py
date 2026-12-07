@@ -293,7 +293,7 @@ async def async_setup(hass, config):
 
 
 async def async_migrate_entry(hass, entry):
-    """Keep registry rows, entity IDs, user customizations and history across v2."""
+    """Keep registry rows, entity IDs, user customizations and history when upgrading registry identifiers."""
     if entry.version != 1:
         return False
     suffixes = {

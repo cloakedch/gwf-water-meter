@@ -31,11 +31,11 @@ Enter a new dial value to see the signed deviation in litres and as a percentage
 
 **Water flow** averages the last minute. A sustained-use notification requires two hours of pulses with gaps no longer than one minute. Connectivity interruptions restart that observation. The Feather's battery sensor reports volts; the battery is optional.
 
-## Actions and upgrades to version 2
+## Actions and upgrades to version 1.3.0
 
 Call `gwf_meter.save_reading` with `reading` in m³ and optionally `timestamp` and `replace`. Call `gwf_meter.get_history` with `start`, `end`, an optional `limit` and `readings_only`. Its response contains `points` and the next inclusive cursor `next_start_ms`. Each point contains `utc_ms`, `timestamp`, `pulses`, `m3` and `status`.
 
-Version 2 replaces the v1 actions `gwf_meter.ablesung_speichern` and `gwf_meter.verlauf`. Update YAML automations, scripts and templates that call them or read the old fields. The preview sensor now exposes `deviation_percent`. The integration migrates existing entity registry identities and the archive automatically, preserving entity IDs, custom names and saved readings. The Energy statistic IDs are the same as in v1.2.4.
+Version 1.3.0 replaces the earlier actions `gwf_meter.ablesung_speichern` and `gwf_meter.verlauf`. Update YAML automations, scripts and templates that call them or read the old fields. The preview sensor now exposes `deviation_percent`. The integration migrates existing entity registry identities and the archive automatically, preserving entity IDs, custom names and saved readings. The Energy statistic IDs are the same as in v1.2.4.
 
 ## Outages and backup
 
