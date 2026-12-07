@@ -11,9 +11,11 @@ The integration provides English and German translations for setup, options, ent
 
 | Energy dashboard setting | What to select | Unit |
 | --- | --- | --- |
-| Water consumption | **GWF corrected water consumption** (`gwf_meter:wasser`) | m³ |
+| Water consumption | **Water consumption - corrected** (`gwf_meter:wasser`) | m³ |
 | Water cost | Use an existing total cost statistic: **GWF corrected water cost** (`gwf_meter:wasserkosten`) | CHF |
 | Flow rate (optional) | **Water flow** from the integration | L/min |
+
+The reader's **Water consumption - raw** sensor converts 31,400 pulses to 1 m³. It is useful for comparison with the corrected series. Adding both as water sources would count the same meter twice. Updating the integration changes the corrected label. Updating the reader firmware changes the raw label.
 
 ## Readings, flow and prices
 

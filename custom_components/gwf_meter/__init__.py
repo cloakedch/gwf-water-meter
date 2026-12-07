@@ -175,7 +175,7 @@ class Meter:
                 if start == first and batch:
                     batch.insert(0, (first - HOUR, None, 0.0, 0.0))
                 for suffix, name, unit, unit_class in [
-                    ("wasser", "GWF corrected water consumption", "m³", "volume"),
+                    ("wasser", "Water consumption - corrected", "m³", "volume"),
                     ("wasserkosten", "GWF corrected water cost", "CHF", None),
                 ]:
                     data = []

@@ -1,0 +1,10 @@
+sensor:
+  - platform: template
+    name: "Water consumption - raw"
+    device_class: water
+    state_class: total_increasing
+    unit_of_measurement: "m³"
+    accuracy_decimals: 5
+    update_interval: 15s
+    lambda: |-
+      return id(wasserimpulse) / 31400.0f;
