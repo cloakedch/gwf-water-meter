@@ -27,8 +27,9 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PLATFORMS
+from .const import DOMAIN, PLATFORMS, WATER_CONSUMPTION_ID, WATER_COST_ID
 from .model import HOUR, PACKET, Archive, Flow
+from .statistic_migration import async_migrate_statistics
 
 _LOGGER = logging.getLogger(__name__)
 SIGNAL = DOMAIN + "_updated"
@@ -68,6 +69,7 @@ class Meter:
         self.flow = Flow()
         self.flow_rate = self.sustained = None
         self.next_hour = None
+        self.statistics_ready = False
         self.active = True
         self.notification_text = {}
 
@@ -163,6 +165,9 @@ class Meter:
         async with self.export_lock:
             if not self.active:
                 return
+            if not self.statistics_ready:
+                await async_migrate_statistics(self.hass)
+                self.statistics_ready = True
             first = await self.job(self.archive.first_hour)
             if first is None:
                 return
@@ -174,24 +179,30 @@ class Meter:
                 batch = await self.job(self.archive.hours, start, until)
                 if start == first and batch:
                     batch.insert(0, (first - HOUR, None, 0.0, 0.0))
-                for suffix, name, unit, unit_class in [
-                    ("wasser", "Water consumption - corrected", "m³", "volume"),
-                    ("wasserkosten", "GWF corrected water cost", "CHF", None),
+                for statistic_id, name, unit, unit_class in [
+                    (
+                        WATER_CONSUMPTION_ID,
+                        "Water consumption - corrected",
+                        "m³",
+                        "volume",
+                    ),
+                    (WATER_COST_ID, "GWF corrected water cost", "CHF", None),
                 ]:
+                    is_consumption = statistic_id == WATER_CONSUMPTION_ID
                     data = []
                     for hour, volume, total, cost in batch:
                         item = {
                             "start": datetime.fromtimestamp(hour / 1000, UTC),
-                            "sum": total if suffix == "wasser" else cost,
+                            "sum": total if is_consumption else cost,
                         }
-                        if suffix == "wasser" and volume is not None:
+                        if is_consumption and volume is not None:
                             item["state"] = volume
                         data.append(item)
                     if data:
                         async_add_external_statistics(
                             self.hass,
                             {
-                                "statistic_id": f"{DOMAIN}:{suffix}",
+                                "statistic_id": statistic_id,
                                 "source": DOMAIN,
                                 "name": name,
                                 "unit_of_measurement": unit,
