@@ -1,6 +1,6 @@
 # Home Assistant
 
-The integration provides English and German translations for setup, options, entity names, actions and validation messages. Setup and action labels follow the user interface language. Home Assistant uses its system language when creating entity names. Shared notifications also use the system language. ESPHome firmware labels and external statistic names are independent of the user profile. Custom entity names take precedence.
+The integration provides English and German translations for setup, options, entity names, actions and validation messages. Setup and action labels follow the user interface language. Home Assistant uses its system language for entity display names and shared notifications. From v1.2.2, new entities use English ID suffixes in every language. With the default device name, the meter reading is `sensor.gwf_water_meter_meter_reading` and the flow rate is `sensor.gwf_water_meter_water_flow`. Updates preserve existing IDs so dashboard and automation references keep working. ESPHome firmware labels and external statistic names are independent of the user profile. Custom entity names take precedence.
 
 ## Install
 

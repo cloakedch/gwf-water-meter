@@ -17,6 +17,14 @@ class MeterEntity(Entity):
             identifiers={(DOMAIN, entry.entry_id)}, name="GWF Water Meter"
         )
 
+    @property
+    def suggested_object_id(self) -> str:
+        """Use a stable English suffix independently of the translated name."""
+        return {
+            "reading_deviation_percent": "reading_deviation_percentage",
+            "continuous_use": "continuous_water_use",
+        }.get(self._attr_translation_key, self._attr_translation_key)
+
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self.async_on_remove(
