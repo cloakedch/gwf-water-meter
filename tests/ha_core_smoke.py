@@ -7,7 +7,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import async_add_external_statistics
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import async_initialize_recorder
@@ -15,6 +18,31 @@ from homeassistant.setup import async_setup_component
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "sensor.feather_impulsdaten"
+
+LEGACY_STATS = {
+    "gwf_meter:wasser": ("gwf_meter:water_consumption", "m³", "volume", 2.5),
+    "gwf_meter:wasserkosten": ("gwf_meter:water_cost", "CHF", None, 8.0),
+}
+
+
+async def legacy_rows(hass):
+    """Return the metadata IDs and values of rows predating the test archive."""
+    from sqlalchemy import text
+
+    def read():
+        with get_instance(hass).engine.connect() as connection:
+            return {
+                row[0]: tuple(row[1:])
+                for row in connection.execute(
+                    text(
+                        "SELECT m.statistic_id, m.id, s.id, s.start_ts, s.state, s.sum "
+                        "FROM statistics_meta m JOIN statistics s ON s.metadata_id = m.id "
+                        "WHERE m.source = 'gwf_meter' AND s.start_ts = 1577836800"
+                    )
+                )
+            }
+
+    return await get_instance(hass).async_add_executor_job(read)
 
 
 async def main(folder, restarting=False):
@@ -60,6 +88,46 @@ async def main(folder, restarting=False):
     hass.config.language = "de"
     await hass.async_start()
     try:
+        for old, (_, unit, unit_class, value) in LEGACY_STATS.items():
+            async_add_external_statistics(
+                hass,
+                {
+                    "statistic_id": old,
+                    "source": "gwf_meter",
+                    "name": old,
+                    "unit_of_measurement": unit,
+                    "unit_class": unit_class,
+                    "has_sum": True,
+                    "mean_type": StatisticMeanType.NONE,
+                },
+                [
+                    {
+                        "start": datetime(2020, 1, 1, tzinfo=UTC),
+                        "sum": value,
+                        "state": value,
+                    }
+                ],
+            )
+        await get_instance(hass).async_block_till_done()
+        old_rows = await legacy_rows(hass)
+        assert old_rows.keys() == LEGACY_STATS.keys()
+        energy = await async_get_manager(hass)
+        water = {
+            "type": "water",
+            "name": "Main",
+            "stat_energy_from": "gwf_meter:wasser",
+            "stat_cost": "gwf_meter:wasserkosten",
+            "stat_rate": "sensor.flow",
+            "number_energy_price": None,
+            "entity_energy_price": None,
+        }
+        washer = {
+            "stat_consumption": "sensor.washer",
+            "included_in_stat": "gwf_meter:wasser",
+        }
+        await energy.async_update(
+            {"energy_sources": [water], "device_consumption_water": [washer]}
+        )
         result = await hass.config_entries.flow.async_init(
             "gwf_meter", context={"source": "user"}
         )
@@ -71,6 +139,19 @@ async def main(folder, restarting=False):
         await hass.async_block_till_done()
         entry = result["result"]
         assert entry.state.value == "loaded", entry
+        assert await legacy_rows(hass) == {
+            LEGACY_STATS[old][0]: values for old, values in old_rows.items()
+        }
+        assert energy.data["energy_sources"] == [
+            {
+                **water,
+                "stat_energy_from": "gwf_meter:water_consumption",
+                "stat_cost": "gwf_meter:water_cost",
+            }
+        ]
+        assert energy.data["device_consumption_water"] == [
+            {**washer, "included_in_stat": "gwf_meter:water_consumption"}
+        ]
         registry = er.async_get(hass)
         entries = er.async_entries_for_config_entry(registry, entry.entry_id)
         assert {entity.entity_id for entity in entries} == {
@@ -143,8 +224,9 @@ async def main(folder, restarting=False):
                 with get_instance(hass).engine.connect() as connection:
                     return connection.execute(
                         text(
-                            "select m.statistic_id, s.start_ts, s.sum, s.state from statistics s join statistics_meta m on s.metadata_id=m.id where m.source='gwf_meter' order by m.statistic_id,s.start_ts"
-                        )
+                            "select m.statistic_id, s.start_ts, s.sum, s.state from statistics s join statistics_meta m on s.metadata_id=m.id where m.source='gwf_meter' and s.start_ts >= :start order by m.statistic_id,s.start_ts"
+                        ),
+                        {"start": (start - H) / 1000},
                     ).all()
 
             return await get_instance(hass).async_add_executor_job(query)
@@ -156,9 +238,13 @@ async def main(folder, restarting=False):
         await anchor(start + H + 1000, 120.109)
         after = await hour_data()
         assert len(after) == len(before) and before != after, (before, after)
-        vals = {int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:wasser"}
+        vals = {
+            int(t * 1000): v
+            for k, t, v, _ in after
+            if k == "gwf_meter:water_consumption"
+        }
         costs = {
-            int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:wasserkosten"
+            int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:water_cost"
         }
         assert (
             abs(vals[start + H] - 0.06) < 1e-8
@@ -220,7 +306,7 @@ async def main(folder, restarting=False):
         assert saved["type"] == "create_entry" and meter.view["price"] == 4.2
         changed_costs = await hour_data()
         latest = max(
-            (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:wasserkosten"
+            (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:water_cost"
         )[1]
         assert latest < max(costs.values())
         registry.async_update_entity(
