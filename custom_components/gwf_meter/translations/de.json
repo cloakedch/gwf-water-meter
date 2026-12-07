@@ -7,10 +7,18 @@
         "data": {
           "source": "Wasserimpulsdaten"
         }
+      },
+      "reconfigure": {
+        "title": "GWF Wasserzähler",
+        "description": "Wähle den Textsensor für die Wasserimpulse des ESPHome-Lesers („Water pulse data“ oder „Wasserimpulsdaten“).",
+        "data": {
+          "source": "Wasserimpulsdaten"
+        }
       }
     },
     "abort": {
-      "already_configured": "Dieser Wasserzähler ist bereits eingerichtet."
+      "already_configured": "Dieser Wasserzähler ist bereits eingerichtet.",
+      "reconfigure_successful": "Impulsquelle aktualisiert."
     },
     "error": {
       "invalid_source": "Wähle Wasserimpulsdaten. Das Signal enthält die Startkennung und zwei Impulsstände, getrennt durch Doppelpunkte."
@@ -21,30 +29,30 @@
       "init": {
         "title": "GWF Wasserzähler",
         "menu_options": {
-          "protokoll": "Ableseprotokoll und Korrektur",
-          "tarif": "Tarif mit Gültigkeitsdatum"
+          "journal": "Ableseprotokoll und Korrektur",
+          "tariff": "Tarif mit Gültigkeitsdatum"
         }
       },
-      "protokoll": {
+      "journal": {
         "title": "Ableseprotokoll",
         "description": "Wähle eine Ablesung zum Bearbeiten. Die Abweichung ist die damalige Schätzung minus dem abgelesenen Stand. Ein Minus bedeutet, dass der Feather zu wenig gezählt hat. Jede Zeile zeigt den abgelesenen Stand, die Schätzung (≈) und die Abweichung in Litern und Prozent. Mit ◀ und ▶ blätterst du zu älteren und neueren Ablesungen.",
         "data": {
-          "zeile": "Gespeicherte Ablesungen"
+          "row": "Gespeicherte Ablesungen"
         }
       },
-      "korrigieren": {
+      "correct_reading": {
         "title": "Ablesung korrigieren",
         "description": "{info}\n\nSpeichern berechnet die betroffenen historischen Mengen und Kosten neu.",
         "data": {
-          "stand": "Mechanischer Stand in m³"
+          "reading": "Mechanischer Stand in m³"
         }
       },
-      "tarif": {
+      "tariff": {
         "title": "Tarif mit Gültigkeitsdatum",
         "description": "Der Tarif gilt ab 00:00 Uhr Ortszeit bis zum nächsten eingetragenen Tarifwechsel. Ein Tarif am gleichen Zeitpunkt wird ersetzt.",
         "data": {
-          "datum": "Gültig ab",
-          "preis": "Gesamtpreis für Wasser und Abwasser"
+          "date": "Gültig ab",
+          "price": "Gesamtpreis für Wasser und Abwasser"
         }
       }
     },
@@ -63,33 +71,33 @@
     }
   },
   "services": {
-    "ablesung_speichern": {
+    "save_reading": {
       "name": "Ablesung speichern",
       "description": "Ordnet den mechanischen Stand dem Impulsstand zur Ablesezeit zu.",
       "fields": {
-        "stand": {
+        "reading": {
           "name": "GWF-Zählerstand",
           "description": "GWF-Zählerstand."
         },
-        "zeitpunkt": {
+        "timestamp": {
           "name": "Ablesezeit (leer für jetzt)",
           "description": "Ablesezeit (leer für jetzt)."
         },
-        "ersetzen": {
+        "replace": {
           "name": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren",
           "description": "Vorhandene Ablesung am exakt selben Zeitpunkt korrigieren."
         }
       }
     },
-    "verlauf": {
+    "get_history": {
       "name": "Korrigierten Verlauf abrufen",
       "description": "Liefert Rohimpulse, korrigierte Stände und Kennzeichnung je Messpunkt.",
       "fields": {
-        "von": {
+        "start": {
           "name": "Von",
           "description": "Von."
         },
-        "bis": {
+        "end": {
           "name": "Bis",
           "description": "Bis."
         },
@@ -97,7 +105,7 @@
           "name": "Maximale Messpunkte",
           "description": "Maximale Messpunkte."
         },
-        "nur_ablesungen": {
+        "readings_only": {
           "name": "Nur manuell gespeicherte Ablesungen anzeigen",
           "description": "Nur manuell gespeicherte Ablesungen anzeigen."
         }

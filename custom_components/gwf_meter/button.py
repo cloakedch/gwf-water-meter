@@ -16,4 +16,4 @@ class Save(MeterEntity, ButtonEntity):
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([Save(entry, "speichern", "save_reading")])
+    async_add_entities([Save(entry, "save_reading")])

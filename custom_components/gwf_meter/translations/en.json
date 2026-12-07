@@ -7,10 +7,18 @@
         "data": {
           "source": "Water pulse data"
         }
+      },
+      "reconfigure": {
+        "title": "GWF Water Meter",
+        "description": "Select Water pulse data from the installed ESPHome reader.",
+        "data": {
+          "source": "Water pulse data"
+        }
       }
     },
     "abort": {
-      "already_configured": "This water meter is already configured."
+      "already_configured": "This water meter is already configured.",
+      "reconfigure_successful": "Pulse source updated."
     },
     "error": {
       "invalid_source": "Select the text sensor that reports a boot ID and two pulse counters separated by colons."
@@ -21,30 +29,30 @@
       "init": {
         "title": "GWF Water Meter",
         "menu_options": {
-          "protokoll": "Reading journal and corrections",
-          "tarif": "Tariff with effective date"
+          "journal": "Reading journal and corrections",
+          "tariff": "Tariff with effective date"
         }
       },
-      "protokoll": {
+      "journal": {
         "title": "Reading journal",
         "description": "Select a reading to edit it. A negative deviation means the reader underestimated consumption. Rows show the dial reading, the estimate (≈), and the difference in litres and percent. Use ◀ for older readings and ▶ for newer ones.",
         "data": {
-          "zeile": "Saved readings"
+          "row": "Saved readings"
         }
       },
-      "korrigieren": {
+      "correct_reading": {
         "title": "Correct a reading",
         "description": "{info}\n\nSaving recalculates the affected water and cost statistics.",
         "data": {
-          "stand": "Mechanical reading in m³"
+          "reading": "Mechanical reading in m³"
         }
       },
-      "tarif": {
+      "tariff": {
         "title": "Tariff with effective date",
         "description": "The price applies from local midnight until the next tariff change. Saving a price for the same instant replaces it.",
         "data": {
-          "datum": "Effective from",
-          "preis": "Combined water and wastewater price"
+          "date": "Effective from",
+          "price": "Combined water and wastewater price"
         }
       }
     },
@@ -63,33 +71,33 @@
     }
   },
   "services": {
-    "ablesung_speichern": {
+    "save_reading": {
       "name": "Save meter reading",
       "description": "Match a mechanical reading to the recorded pulse count.",
       "fields": {
-        "stand": {
+        "reading": {
           "name": "Meter reading",
           "description": "Meter reading."
         },
-        "zeitpunkt": {
+        "timestamp": {
           "name": "Reading time (defaults to now)",
           "description": "Reading time (defaults to now)."
         },
-        "ersetzen": {
+        "replace": {
           "name": "Replace an existing reading at this time",
           "description": "Replace an existing reading at this time."
         }
       }
     },
-    "verlauf": {
+    "get_history": {
       "name": "Get corrected history",
       "description": "Return archived pulse counts and reconciled volumes.",
       "fields": {
-        "von": {
+        "start": {
           "name": "From",
           "description": "From."
         },
-        "bis": {
+        "end": {
           "name": "To",
           "description": "To."
         },
@@ -97,7 +105,7 @@
           "name": "Maximum samples",
           "description": "Maximum samples."
         },
-        "nur_ablesungen": {
+        "readings_only": {
           "name": "Only manual readings",
           "description": "Only manual readings."
         }

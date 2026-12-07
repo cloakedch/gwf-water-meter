@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from homeassistant.helpers.recorder import async_initialize_recorder
 from homeassistant.setup import async_setup_component
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "sensor.feather_impulsdaten"
+SOURCE = "sensor.feather_pulse_data"
 
 LEGACY_STATS = {
     "gwf_meter:wasser": ("gwf_meter:water_consumption", "m³", "volume", 2.5),
@@ -70,6 +71,15 @@ async def main(folder, restarting=False):
         try:
             await hass.async_block_till_done()
             (entry,) = hass.config_entries.async_entries("gwf_meter")
+            entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            assert entry.version == 2 and len(entries) == 9
+            assert {item.unique_id.removeprefix(f"{entry.entry_id}_") for item in entries} == {
+                "meter_reading", "water_flow", "calibration_factor", "reading_deviation",
+                "reading_deviation_percent", "water_tariff", "enter_meter_reading",
+                "continuous_use", "save_reading",
+            }
+            assert (cfg / "gwf_water.sqlite3").exists()
+            assert not (cfg / "gwf_wasser.sqlite3").exists()
             assert hass.states.get("sensor.custom_water_meter_reading") is not None
             assert entry.runtime_data.view["readings"] == 4
             assert entry.runtime_data.view["price"] == 4.2
@@ -186,7 +196,7 @@ async def main(folder, restarting=False):
                 == reading_name
             )
             assert (
-                actions["component.gwf_meter.services.ablesung_speichern.name"]
+                actions["component.gwf_meter.services.save_reading.name"]
                 == save_label
             )
 
@@ -209,8 +219,8 @@ async def main(folder, restarting=False):
         async def anchor(t, v, replace=False):
             await call(
                 "gwf_meter",
-                "ablesung_speichern",
-                {"zeitpunkt": iso(t), "stand": v, "ersetzen": replace},
+                "save_reading",
+                {"timestamp": iso(t), "reading": v, "replace": replace},
                 blocking=True,
             )
 
@@ -254,12 +264,12 @@ async def main(folder, restarting=False):
         assert abs(meter.view["factor"] - factor) < 0.000001, meter.view
         history = await call(
             "gwf_meter",
-            "verlauf",
-            {"von": iso(start), "bis": iso(start + 5 * H)},
+            "get_history",
+            {"start": iso(start), "end": iso(start + 5 * H)},
             blocking=True,
             return_response=True,
         )
-        assert len(history["punkte"]) == 8, history
+        assert len(history["points"]) == 8, history
         hass.states.async_set(SOURCE, "a2345678:0:6200")
         await hass.async_block_till_done()
         ids = [i for i in hass.states.async_entity_ids() if "gwf" in i]
@@ -290,18 +300,18 @@ async def main(folder, restarting=False):
             form = await options.async_init(entry.entry_id)
             return await options.async_configure(form["flow_id"], {"next_step_id": key})
 
-        journal = await menu("protokoll")
+        journal = await menu("journal")
         choices = next(iter(journal["data_schema"].schema.values())).config["options"]
         assert len(choices) == 4 and "≈" in choices[0]["label"], choices
         edit = await options.async_configure(
-            journal["flow_id"], {"zeile": choices[0]["value"]}
+            journal["flow_id"], {"row": choices[0]["value"]}
         )
-        assert edit["step_id"] == "korrigieren", edit
-        saved = await options.async_configure(edit["flow_id"], {"stand": 120.2601})
+        assert edit["step_id"] == "correct_reading", edit
+        saved = await options.async_configure(edit["flow_id"], {"reading": 120.2601})
         assert saved["type"] == "create_entry", saved
-        tariff = await menu("tarif")
+        tariff = await menu("tariff")
         saved = await options.async_configure(
-            tariff["flow_id"], {"datum": "2020-01-01", "preis": 3.0}
+            tariff["flow_id"], {"date": "2020-01-01", "price": 3.0}
         )
         assert saved["type"] == "create_entry" and meter.view["price"] == 4.2
         changed_costs = await hour_data()
@@ -309,6 +319,19 @@ async def main(folder, restarting=False):
             (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:water_cost"
         )[1]
         assert latest < max(costs.values())
+        new_source = "sensor.replacement_water_pulse_data"
+        form = await hass.config_entries.flow.async_init(
+            "gwf_meter", context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        result = await hass.config_entries.flow.async_configure(form["flow_id"], {"source": new_source})
+        assert result["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert entry.runtime_data.source == new_source and entry.runtime_data.view["readings"] == 4
+        form = await hass.config_entries.flow.async_init(
+            "gwf_meter", context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        await hass.config_entries.flow.async_configure(form["flow_id"], {"source": SOURCE})
+        await hass.async_block_till_done()
         registry.async_update_entity(
             reading_id, new_entity_id="sensor.custom_water_meter_reading"
         )
@@ -328,6 +351,30 @@ async def main(folder, restarting=False):
         await hass.async_stop()
 
 
+def stage_v1_upgrade(folder):
+    """Recreate the v1 registry and archive layout before the cold restart."""
+    cfg = Path(folder)
+    (cfg / "gwf_water.sqlite3").rename(cfg / "gwf_wasser.sqlite3")
+    store = cfg / ".storage/core.config_entries"
+    entries = json.loads(store.read_text())
+    entry, = (e for e in entries["data"]["entries"] if e["domain"] == "gwf_meter")
+    entry["version"] = 1
+    store.write_text(json.dumps(entries))
+    store = cfg / ".storage/core.entity_registry"
+    registry = json.loads(store.read_text())
+    old = {
+        "meter_reading": "volume", "calibration_factor": "factor", "water_flow": "durchfluss",
+        "reading_deviation": "vorschau", "reading_deviation_percent": "vorschau_prozent",
+        "enter_meter_reading": "eingabe", "water_tariff": "wassertarif",
+        "continuous_use": "dauerverbrauch", "save_reading": "speichern",
+    }
+    for item in registry["data"]["entities"]:
+        if item["platform"] == "gwf_meter":
+            prefix = entry["entry_id"] + "_"
+            item["unique_id"] = prefix + old[item["unique_id"].removeprefix(prefix)]
+    store.write_text(json.dumps(registry))
+
+
 logging.basicConfig(level=logging.WARNING)
 if __name__ == "__main__":
     if len(sys.argv) > 1:
@@ -335,4 +382,5 @@ if __name__ == "__main__":
     else:
         with tempfile.TemporaryDirectory() as folder:
             asyncio.run(main(folder))
+            stage_v1_upgrade(folder)
             subprocess.run([sys.executable, __file__, folder], check=True, timeout=60)

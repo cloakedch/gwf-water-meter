@@ -9,9 +9,9 @@ class MeterEntity(Entity):
     _attr_should_poll = False
     _attr_has_entity_name = True
 
-    def __init__(self, entry, key, translation_key):
+    def __init__(self, entry, translation_key):
         self.meter = entry.runtime_data
-        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_unique_id = f"{entry.entry_id}_{translation_key}"
         self._attr_translation_key = translation_key
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)}, name="GWF Water Meter"

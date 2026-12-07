@@ -31,7 +31,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertAlmostEqual(self.store.snapshot(30)["volume"], 120.059)
         self.anchor(70, 120.099)
         self.anchor(50, 120.069)
-        points = self.store.history(0, 100)["punkte"]
+        points = self.store.history(0, 100)["points"]
         self.assertAlmostEqual(points[1]["m3"], 120.049 + 0.020 / 3)
         self.assertAlmostEqual(points[-1]["m3"], 120.099 + 628 / (1884 / 50) / 1000)
         self.assertAlmostEqual(self.store.snapshot(100)["factor"], 1884 / 50)
@@ -50,8 +50,8 @@ class ArchiveTest(unittest.TestCase):
             self.anchor(2, 11)
         with self.assertRaises(ValueError):
             self.anchor(0, 0)
-        self.assertEqual(self.store.history(1, 3, 2)["weiter_ab_ms"], 3)
-        self.assertEqual(self.store.history(3, 3)["punkte"][0]["m3"], 10.02)
+        self.assertEqual(self.store.history(1, 3, 2)["next_start_ms"], 3)
+        self.assertEqual(self.store.history(3, 3)["points"][0]["m3"], 10.02)
 
     def test_reboots_duplicates_and_restored_checkpoints(self):
         self.frame(1, 60, base=100)
@@ -62,7 +62,7 @@ class ArchiveTest(unittest.TestCase):
         self.frame(6, 6, "0000000b", base=175)
         self.frame(7, 3, "0000000c", base=185)
         self.assertEqual(self.store.snapshot(7)["pulses"], 201 + 4 + 2 + 4 + 3)
-        self.assertEqual(len(self.store.history(1, 7)["punkte"]), 6)
+        self.assertEqual(len(self.store.history(1, 7)["points"]), 6)
         with self.assertRaises(ValueError):
             self.frame(8, 1, "0000000c", base=185)
 
@@ -119,7 +119,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertAlmostEqual(self.store.snapshot(3 * HOUR)["unallocated_m3"], 0.12)
         self.assertIn(
             "without pulses",
-            self.store.history(2 * HOUR + 5, 2 * HOUR + 6)["punkte"][0]["status"],
+            self.store.history(2 * HOUR + 5, 2 * HOUR + 6)["points"][0]["status"],
         )
 
     def test_abrupt_shutdown(self):
@@ -131,7 +131,7 @@ class ArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.anchor(80, 1.001)
         self.assertIn(
-            "timing unknown", self.store.history(101, 101)["punkte"][0]["status"]
+            "timing unknown", self.store.history(101, 101)["points"][0]["status"]
         )
 
     def test_synthetic_calibration_and_hour_boundaries(self):

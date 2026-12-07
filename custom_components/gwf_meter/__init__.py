@@ -17,7 +17,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -61,7 +61,7 @@ class Meter:
     def __init__(self, hass, source):
         self.hass = hass
         self.source = source
-        self.archive = Archive(hass.config.path("gwf_wasser.sqlite3"))
+        self.archive = Archive(hass.config.path("gwf_water.sqlite3"))
         self.lock = asyncio.Lock()
         self.export_lock = asyncio.Lock()
         self.view = {}
@@ -93,7 +93,7 @@ class Meter:
                 title=self.notification_text[
                     f"component.{DOMAIN}.issues.continuous_use.title"
                 ],
-                notification_id="gwf_meter_dauerverbrauch",
+                notification_id="gwf_meter_continuous_water_use",
             )
 
     async def clock(self, when):
@@ -238,23 +238,23 @@ async def async_setup(hass, config):
         return instance
 
     async def record(call):
-        when = call.data.get("zeitpunkt")
+        when = call.data.get("timestamp")
         await meter().record(
-            call.data["stand"],
+            call.data["reading"],
             timestamp(when) if when is not None else None,
-            call.data.get("ersetzen", False),
+            call.data.get("replace", False),
         )
 
     async def history(call):
         m = meter()
-        start, end = timestamp(call.data["von"]), timestamp(call.data["bis"])
+        start, end = timestamp(call.data["start"]), timestamp(call.data["end"])
         try:
             return await m.job(
                 m.archive.history,
                 start,
                 end,
                 call.data["limit"],
-                call.data["nur_ablesungen"],
+                call.data["readings_only"],
             )
         except ValueError as err:
             raise ServiceValidationError(
@@ -263,26 +263,26 @@ async def async_setup(hass, config):
 
     hass.services.async_register(
         DOMAIN,
-        "ablesung_speichern",
+        "save_reading",
         record,
         schema=vol.Schema(
             {
-                vol.Required("stand"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-                vol.Optional("zeitpunkt"): vol.Any(str, int, datetime),
-                vol.Optional("ersetzen", default=False): cv.boolean,
+                vol.Required("reading"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                vol.Optional("timestamp"): vol.Any(str, int, datetime),
+                vol.Optional("replace", default=False): cv.boolean,
             }
         ),
     )
     hass.services.async_register(
         DOMAIN,
-        "verlauf",
+        "get_history",
         history,
         supports_response=SupportsResponse.ONLY,
         schema=vol.Schema(
             {
-                vol.Required("von"): vol.Any(str, int, datetime),
-                vol.Required("bis"): vol.Any(str, int, datetime),
-                vol.Optional("nur_ablesungen", default=False): cv.boolean,
+                vol.Required("start"): vol.Any(str, int, datetime),
+                vol.Required("end"): vol.Any(str, int, datetime),
+                vol.Optional("readings_only", default=False): cv.boolean,
                 vol.Optional("limit", default=1000): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=5000)
                 ),
@@ -292,11 +292,41 @@ async def async_setup(hass, config):
     return True
 
 
+async def async_migrate_entry(hass, entry):
+    """Keep registry rows, entity IDs, user customizations and history across v2."""
+    if entry.version != 1:
+        return False
+    suffixes = {
+        "dauerverbrauch": "continuous_use",
+        "speichern": "save_reading",
+        "eingabe": "enter_meter_reading",
+        "wassertarif": "water_tariff",
+        "volume": "meter_reading",
+        "vorschau": "reading_deviation",
+        "vorschau_prozent": "reading_deviation_percent",
+        "durchfluss": "water_flow",
+        "factor": "calibration_factor",
+    }
+    prefix = f"{entry.entry_id}_"
+
+    @callback
+    def migrate_entity(entity):
+        if entity.platform == DOMAIN and entity.unique_id.startswith(prefix):
+            if suffix := suffixes.get(entity.unique_id.removeprefix(prefix)):
+                return {"new_unique_id": prefix + suffix}
+        return None
+
+    await er.async_migrate_entries(hass, entry.entry_id, migrate_entity)
+    hass.config_entries.async_update_entry(entry, version=2)
+    return True
+
+
 async def async_setup_entry(hass, entry):
     meter = Meter(hass, entry.data["source"])
     meter.notification_text = await async_get_translations(
         hass, hass.config.language, "issues", {DOMAIN}
     )
+    await meter.job(meter.archive.migrate_from, hass.config.path("gwf_wasser.sqlite3"))
     await meter.job(meter.archive.init)
     first = now_ms()
     await meter.job(meter.archive.resume, first)

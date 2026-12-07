@@ -31,8 +31,14 @@ Enter a new dial value to see the signed deviation in litres and as a percentage
 
 **Water flow** averages the last minute. A sustained-use notification requires two hours of pulses with gaps no longer than one minute. Connectivity interruptions restart that observation. The Feather's battery sensor reports volts; the battery is optional.
 
+## Actions and upgrades to version 2
+
+Call `gwf_meter.save_reading` with `reading` in m³ and optionally `timestamp` and `replace`. Call `gwf_meter.get_history` with `start`, `end`, an optional `limit` and `readings_only`. Its response contains `points` and the next inclusive cursor `next_start_ms`. Each point contains `utc_ms`, `timestamp`, `pulses`, `m3` and `status`.
+
+Version 2 replaces the v1 actions `gwf_meter.ablesung_speichern` and `gwf_meter.verlauf`. Update YAML automations, scripts and templates that call them or read the old fields. The preview sensor now exposes `deviation_percent`. The integration migrates existing entity registry identities and the archive automatically, preserving entity IDs, custom names and saved readings. The Energy statistic IDs are the same as in v1.2.4.
+
 ## Outages and backup
 
-The working archive is `/config/gwf_wasser.sqlite3`. Include it in a Home Assistant configuration backup. Changes to the integration folder do not replace the archive. If the Feather stays powered through a Wi-Fi or Core outage, its next packet includes the missed count. Exact timing within the gap is unavailable. Pulses spanning several hours are assigned to the reconnection hour. If the Feather also loses power, increments since its most recent flash checkpoint can be lost. The default flash interval is five minutes.
+The working archive is `/config/gwf_water.sqlite3`. Include it in a Home Assistant configuration backup. Changes to the integration folder do not replace the archive. If the Feather stays powered through a Wi-Fi or Core outage, its next packet includes the missed count. Exact timing within the gap is unavailable. Pulses spanning several hours are assigned to the reconnection hour. If the Feather also loses power, increments since its most recent flash checkpoint can be lost. The default flash interval is five minutes.
 
 If a mechanical reading has advanced while the pulse counter has not, the integration accounts for the volume at the confirming reading and marks the gap. The service for corrected history supports time ranges and pagination, including manual readings only. Never publish a live archive or your ESPHome secrets when reporting an issue.

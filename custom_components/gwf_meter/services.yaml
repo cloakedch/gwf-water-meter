@@ -1,6 +1,6 @@
-ablesung_speichern:
+save_reading:
   fields:
-    stand:
+    reading:
       required: true
       selector:
         number:
@@ -9,19 +9,19 @@ ablesung_speichern:
           step: any
           mode: box
           unit_of_measurement: m³
-    zeitpunkt:
+    timestamp:
       selector:
         datetime: null
-    ersetzen:
+    replace:
       selector:
         boolean: null
-verlauf:
+get_history:
   fields:
-    von:
+    start:
       required: true
       selector:
         datetime: null
-    bis:
+    end:
       required: true
       selector:
         datetime: null
@@ -32,7 +32,7 @@ verlauf:
           min: 1
           max: 5000
           mode: box
-    nur_ablesungen:
+    readings_only:
       default: false
       selector:
         boolean: null

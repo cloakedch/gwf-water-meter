@@ -1,0 +1,157 @@
+substitutions:
+  low_threshold: "-51.5"
+  high_threshold: "-50.0"
+  test_margin: "0.3"
+
+packages:
+  raw_consumption: !include raw-consumption.yaml
+
+esphome:
+  on_boot:
+    - priority: 790
+      then:
+        - lambda: |-
+            // Recover the v1 ESP32 flash checkpoint after restoring the new global.
+            if (id(total_pulses) == 0) {
+              constexpr uint32_t old_key = 1944399030U ^ 972470570U;
+              auto preference = esphome::global_preferences->make_preference<uint64_t>(old_key);
+              uint64_t saved = 0;
+              if (preference.load(&saved)) id(total_pulses) = saved;
+            }
+
+logger:
+  level: WARN
+
+# Enable the STEMMA QT power rail before polling the sensor.
+power_supply:
+  - id: stemma_qt_power
+    pin: GPIO2
+    enable_on_boot: true
+    enable_time: 50ms
+
+i2c:
+  sda: GPIO22
+  scl: GPIO20
+  frequency: 100kHz
+
+globals:
+  - id: total_pulses
+    type: uint64_t
+    restore_value: true
+    initial_value: '0'
+
+  - id: pulses_since_boot
+    type: uint64_t
+    restore_value: false
+    initial_value: '0'
+
+  - id: test_active
+    type: bool
+    initial_value: 'false'
+  - id: test_min
+    type: float
+  - id: test_max
+    type: float
+  - id: test_armed
+    type: bool
+  - id: test_cycles
+    type: int
+
+button:
+  - platform: template
+    name: "Start signal test"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: signal_test
+
+script:
+  - id: signal_test
+    mode: restart
+    then:
+      - lambda: |-
+          id(test_min) = INFINITY;
+          id(test_max) = -INFINITY;
+          id(test_armed) = false;
+          id(test_cycles) = 0;
+          id(test_active) = true;
+          id(signal_report).publish_state("Test running - draw water for 30 seconds");
+      - delay: 30s
+      - lambda: |-
+          id(test_active) = false;
+          if (!std::isfinite(id(test_min))) {
+            id(signal_report).publish_state("No valid samples from the MMC5603");
+            return;
+          }
+          char text[160];
+          snprintf(text, sizeof(text), "%s | Y %.2f to %.2f µT | %d cycles with margin",
+                   id(test_cycles) >= 3 ? "Good signal" : "Check flow and sensor position",
+                   id(test_min), id(test_max), id(test_cycles));
+          id(signal_report).publish_state(text);
+
+preferences:
+  flash_write_interval: 5min
+
+sensor:
+  - platform: mmc5603
+    address: 0x30
+    update_interval: 16ms
+    auto_set_reset: true
+    field_strength_y:
+      id: local_field_y
+      internal: true
+      on_value:
+        then:
+          - lambda: |-
+              static bool armed = false;
+              if (!std::isfinite(x)) return;
+              if (id(test_active)) {
+                id(test_min) = std::min(id(test_min), x);
+                id(test_max) = std::max(id(test_max), x);
+                if (x <= ${low_threshold}f - ${test_margin}f) {
+                  id(test_armed) = true;
+                } else if (id(test_armed) && x >= ${high_threshold}f + ${test_margin}f) {
+                  ++id(test_cycles);
+                  id(test_armed) = false;
+                }
+              }
+              if (x <= ${low_threshold}f) {
+                armed = true;
+              } else if (armed && x >= ${high_threshold}f) {
+                ++id(total_pulses);
+                ++id(pulses_since_boot);
+                armed = false;
+              }
+
+  - platform: adc
+    pin: GPIO35
+    name: "Battery voltage"
+    device_class: voltage
+    unit_of_measurement: "V"
+    attenuation: 12db
+    samples: 8
+    accuracy_decimals: 2
+    update_interval: 60s
+    filters:
+      - multiply: 2.0
+
+# Boot ID, persisted baseline and pulses counted in this session.
+# Text preserves integer precision across the native API.
+text_sensor:
+  - platform: template
+    id: signal_report
+    name: "Signal test result"
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "Water pulse data"
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      static const uint32_t boot = esphome::random_uint32();
+      const auto session_count = id(pulses_since_boot);
+      char packet[64];
+      snprintf(packet, sizeof(packet), "%08lx:%llu:%llu",
+               static_cast<unsigned long>(boot),
+               static_cast<unsigned long long>(id(total_pulses) - session_count),
+               static_cast<unsigned long long>(session_count));
+      return std::string(packet);

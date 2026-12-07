@@ -11,7 +11,7 @@ from .model import deviation
 
 class ReadingSensor(MeterEntity, SensorEntity):
     def __init__(self, entry, key, translation_key, unit):
-        super().__init__(entry, key, translation_key)
+        super().__init__(entry, translation_key)
         self.key = key
         self._attr_native_unit_of_measurement = unit
 
@@ -60,7 +60,7 @@ class Preview(MeterEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"abweichung_prozent": self.comparison()[1]}
+        return {"deviation_percent": self.comparison()[1]}
 
 
 class PercentPreview(Preview):
@@ -72,9 +72,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [
             ReadingSensor(entry, "volume", "meter_reading", "m³"),
-            Preview(entry, "vorschau", "reading_deviation"),
-            PercentPreview(entry, "vorschau_prozent", "reading_deviation_percent"),
-            FlowSensor(entry, "durchfluss", "water_flow"),
+            Preview(entry, "reading_deviation"),
+            PercentPreview(entry, "reading_deviation_percent"),
+            FlowSensor(entry, "water_flow"),
             ReadingSensor(entry, "factor", "calibration_factor", "pulses/L"),
         ]
     )

@@ -8,6 +8,7 @@ from bisect import bisect_right
 from collections import deque
 from contextlib import closing
 from datetime import UTC, datetime
+from pathlib import Path
 
 HOUR = 3_600_000
 START_FACTOR = 31.4
@@ -103,6 +104,22 @@ class Archive:
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=30)
+
+    def migrate_from(self, legacy_path):
+        """Move a closed legacy archive and keep any committed WAL transactions."""
+        legacy = Path(legacy_path)
+        if not legacy.exists():
+            return
+        target = Path(self.path)
+        if target.exists():
+            raise RuntimeError(
+                f"Both {legacy.name} and {target.name} exist. Check the archives before continuing."
+            )
+        with closing(sqlite3.connect(legacy, timeout=30)) as db:
+            # Switching to a rollback journal checkpoints the WAL before moving the file.
+            if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                raise RuntimeError("The legacy archive is in use.")
+        legacy.rename(target)
 
     def init(self):
         with closing(self.connect()) as db, db:
@@ -353,15 +370,15 @@ class Archive:
                 rows.append(
                     {
                         "utc_ms": t,
-                        "zeitpunkt": datetime.fromtimestamp(t / 1000, UTC).isoformat(
+                        "timestamp": datetime.fromtimestamp(t / 1000, UTC).isoformat(
                             timespec="milliseconds"
                         ),
-                        "impulse": pt[1],
+                        "pulses": pt[1],
                         "m3": None if v is None else round(v, 7),
                         "status": status,
                     }
                 )
             return {
-                "punkte": rows,
-                "weiter_ab_ms": times[limit][0] if len(times) > limit else None,
+                "points": rows,
+                "next_start_ms": times[limit][0] if len(times) > limit else None,
             }

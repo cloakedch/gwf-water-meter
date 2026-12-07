@@ -41,7 +41,7 @@ class WaterPrice(MeterEntity, NumberEntity):
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [
-            Input(entry, "eingabe", "enter_meter_reading"),
-            WaterPrice(entry, "wassertarif", "water_tariff"),
+            Input(entry, "enter_meter_reading"),
+            WaterPrice(entry, "water_tariff"),
         ]
     )

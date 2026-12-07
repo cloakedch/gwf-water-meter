@@ -12,4 +12,4 @@ class ContinuousUse(MeterEntity, BinarySensorEntity):
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ContinuousUse(entry, "dauerverbrauch", "continuous_use")])
+    async_add_entities([ContinuousUse(entry, "continuous_use")])

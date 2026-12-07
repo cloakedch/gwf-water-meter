@@ -13,7 +13,7 @@ from .model import MAX_PRICE, PACKET
 
 
 class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    VERSION = 1
+    VERSION = 2
 
     @staticmethod
     @callback
@@ -23,6 +23,13 @@ class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
+        return await self._source_form("user", user_input)
+
+    async def async_step_reconfigure(self, user_input=None):
+        return await self._source_form("reconfigure", user_input)
+
+    async def _source_form(self, step, user_input):
+        entry = self._get_reconfigure_entry() if step == "reconfigure" else None
         errors = {}
         if user_input is not None:
             state = self.hass.states.get(user_input["source"])
@@ -32,14 +39,18 @@ class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 and not PACKET.fullmatch(state.state)
             ):
                 errors["source"] = "invalid_source"
+            elif entry is not None:
+                return self.async_update_reload_and_abort(entry, data_updates=user_input)
             else:
                 return self.async_create_entry(title="GWF Water Meter", data=user_input)
         return self.async_show_form(
-            step_id="user",
+            step_id=step,
             errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required("source"): selector.EntitySelector(
+                    vol.Required(
+                        "source", default=entry.data["source"] if entry else vol.UNDEFINED
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor", integration="esphome"
                         )
@@ -77,25 +88,25 @@ class MeterOptions(config_entries.OptionsFlow):
         return self.config_entry.runtime_data
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["protokoll", "tarif"])
+        return self.async_show_menu(step_id="init", menu_options=["journal", "tariff"])
 
-    async def async_step_protokoll(self, user_input=None):
+    async def async_step_journal(self, user_input=None):
         rows = await self.meter.job(self.meter.archive.journal, self.pages[-1], 21)
         if not rows:
             return self.async_abort(reason="empty_journal")
         if user_input is not None:
-            key = user_input["zeile"]
+            key = user_input["row"]
             if key == "older" and len(rows) > 20:
                 self.pages.append(rows[19]["t"])
-                return await self.async_step_protokoll()
+                return await self.async_step_journal()
             if key == "newer" and len(self.pages) > 1:
                 self.pages.pop()
-                return await self.async_step_protokoll()
+                return await self.async_step_journal()
             self.selected = next(
                 (row for row in rows[:20] if str(row["t"]) == key), None
             )
             if self.selected is not None:
-                return await self.async_step_korrigieren()
+                return await self.async_step_correct_reading()
         options = [
             selector.SelectOptionDict(value=str(r["t"]), label=row_text(r))
             for r in rows[:20]
@@ -105,10 +116,10 @@ class MeterOptions(config_entries.OptionsFlow):
         if len(self.pages) > 1:
             options.append(selector.SelectOptionDict(value="newer", label="▶"))
         return self.async_show_form(
-            step_id="protokoll",
+            step_id="journal",
             data_schema=vol.Schema(
                 {
-                    vol.Required("zeile"): selector.SelectSelector(
+                    vol.Required("row"): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=options,
                             translation_key="journal",
@@ -119,12 +130,12 @@ class MeterOptions(config_entries.OptionsFlow):
             ),
         )
 
-    async def async_step_korrigieren(self, user_input=None):
+    async def async_step_correct_reading(self, user_input=None):
         errors, detail = {}, row_text(self.selected)
         if user_input is not None:
             try:
                 await self.meter.record(
-                    user_input["stand"],
+                    user_input["reading"],
                     self.selected["t"],
                     True,
                     self.selected["actual"],
@@ -136,13 +147,13 @@ class MeterOptions(config_entries.OptionsFlow):
                     title="", data=dict(self.config_entry.options)
                 )
         return self.async_show_form(
-            step_id="korrigieren",
+            step_id="correct_reading",
             errors=errors,
             description_placeholders={"info": detail},
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        "stand", default=self.selected["actual"]
+                        "reading", default=self.selected["actual"]
                     ): selector.NumberSelector(
                         selector.NumberSelectorConfig(
                             min=0,
@@ -156,25 +167,25 @@ class MeterOptions(config_entries.OptionsFlow):
             ),
         )
 
-    async def async_step_tarif(self, user_input=None):
+    async def async_step_tariff(self, user_input=None):
         if user_input is not None:
-            day = date.fromisoformat(str(user_input["datum"]))
+            day = date.fromisoformat(str(user_input["date"]))
             local = datetime.combine(day, time.min, dt_util.DEFAULT_TIME_ZONE)
             await self.meter.set_price(
-                user_input["preis"], int(local.timestamp() * 1000)
+                user_input["price"], int(local.timestamp() * 1000)
             )
             return self.async_create_entry(
                 title="", data=dict(self.config_entry.options)
             )
         return self.async_show_form(
-            step_id="tarif",
+            step_id="tariff",
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        "datum", default=dt_util.now().date().isoformat()
+                        "date", default=dt_util.now().date().isoformat()
                     ): selector.DateSelector(),
                     vol.Required(
-                        "preis", default=self.meter.view["price"]
+                        "price", default=self.meter.view["price"]
                     ): selector.NumberSelector(
                         selector.NumberSelectorConfig(
                             min=0,
