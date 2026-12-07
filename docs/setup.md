@@ -3,7 +3,7 @@
 ## Wire and flash
 
 1. Plug the four-pin cable into either STEMMA QT connector on Adafruit board 5579 and into the Feather V2 QT connector. Power the Feather via a USB-C **data** cable. The battery is optional.
-2. In ESPHome Device Builder create a device, or add [water-meter.yaml](../esphome/water-meter.yaml). It already selects board `adafruit_feather_esp32_v2`, ESP-IDF, and the switched QT supply on GPIO2. It uses SDA 22, SCL 20 and a 100 kHz I²C bus.
+2. Copy [water-meter.yaml](../esphome/water-meter.yaml) and the accompanying [packages/raw-consumption.yaml](../esphome/packages/raw-consumption.yaml) into your ESPHome configuration directory, keeping the `packages/` subdirectory. Open the reader in ESPHome Device Builder. It already selects board `adafruit_feather_esp32_v2`, ESP-IDF, and the switched QT supply on GPIO2. It uses SDA 22, SCL 20 and a 100 kHz I²C bus.
 3. Put your own `wifi_ssid`, `wifi_password`, `water_meter_api_key` and `water_meter_ota_password` in ESPHome's private secrets file. The native API encryption key is 32 random bytes encoded in Base64. Use Device Builder's generated key or generate one with `openssl rand -base64 32`.
 4. For a new Feather select **Install → Plug into this computer**, then select the USB serial port. Once the device joins Wi-Fi, add its ESPHome integration in Home Assistant. Future firmware updates can use **Install → Wirelessly**.
 5. Find **Water pulse data**, **Start signal test** and **Signal test result** on the ESPHome device. No MQTT broker is required. The native API reports cumulative counts about every 15 seconds when they change.

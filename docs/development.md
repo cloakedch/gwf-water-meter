@@ -11,6 +11,20 @@ Use an isolated Home Assistant configuration for development and install tagged 
 
 For a development instance, copy or symlink the integration directory into the test configuration. Use synthetic data or a separate archive. Run the model suite with `python -m unittest discover -s tests -v`. With Home Assistant Core 2026.12.0 and its runtime dependencies installed, run `python tests/ha_core_smoke.py` for setup, historical statistics, UI actions and a cold restart. The smoke test creates its own temporary configuration.
 
+### Update the raw sensor on an existing reader
+
+For a reader that already counts pulses in `id(wasserimpulse)`, record the current raw water entity ID. Replace its `total_increasing` template sensor block with the following package at the top level of the node YAML. If the file already has a `packages` section, add the entry there. This installs the released sensor definition alongside the reader's own network settings, thresholds and pulse counter.
+
+```yaml
+packages:
+  raw_consumption:
+    url: https://github.com/cloakedch/gwf-water-meter
+    ref: v1.2.3
+    files: [esphome/packages/raw-consumption.yaml]
+```
+
+Validate and install the firmware in ESPHome Device Builder. If Home Assistant discovers the renamed sensor under a new entity ID, assign it the previous raw entity ID once ESPHome has released it. Verify that the sensor reports m³ and that its earlier history is visible.
+
 ## Releases
 
 Use a lowercase `v` prefix for every Git tag and GitHub release title (for example, `v1.2.1`). The integration manifest contains the matching numeric version (`1.2.1`). Run the model suite, Home Assistant smoke test, Hassfest and HACS validation. Publish a full release from the tested commit. The Marketplace installs only the integration directory; the CAD, instructions and ESPHome source stay in GitHub. See the [official publishing guide](https://contributors.home-assistant.io/marketplace/guides/integrations/).

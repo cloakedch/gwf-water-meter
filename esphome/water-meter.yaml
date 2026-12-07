@@ -3,6 +3,9 @@ substitutions:
   high_threshold: "-50.0"
   test_margin: "0.3"
 
+packages:
+  raw_consumption: !include packages/raw-consumption.yaml
+
 esphome:
   name: water-meter-reader
   friendly_name: Water Meter Reader
@@ -141,16 +144,6 @@ sensor:
     update_interval: 60s
     filters:
       - multiply: 2.0
-
-  - platform: template
-    name: "Uncalibrated water volume"
-    device_class: water
-    state_class: total_increasing
-    unit_of_measurement: "m³"
-    accuracy_decimals: 5
-    update_interval: 15s
-    lambda: |-
-      return id(wasserimpulse) / 31400.0f;
 
 # Boot ID, persisted baseline and pulses counted in this session.
 # Text preserves integer precision across the native API.
