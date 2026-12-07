@@ -9,6 +9,7 @@ from pathlib import Path
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components.recorder import get_instance
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import async_initialize_recorder
 from homeassistant.setup import async_setup_component
 
@@ -41,6 +42,7 @@ async def main(folder, restarting=False):
         try:
             await hass.async_block_till_done()
             (entry,) = hass.config_entries.async_entries("gwf_meter")
+            assert hass.states.get("sensor.custom_water_meter_reading") is not None
             assert entry.runtime_data.view["readings"] == 4
             assert entry.runtime_data.view["price"] == 4.2
             assert entry.runtime_data.view["pulses"] == 6200
@@ -55,6 +57,7 @@ async def main(folder, restarting=False):
         finally:
             await hass.async_stop()
         return
+    hass.config.language = "de"
     await hass.async_start()
     try:
         result = await hass.config_entries.flow.async_init(
@@ -68,6 +71,21 @@ async def main(folder, restarting=False):
         await hass.async_block_till_done()
         entry = result["result"]
         assert entry.state.value == "loaded", entry
+        registry = er.async_get(hass)
+        entries = er.async_entries_for_config_entry(registry, entry.entry_id)
+        assert {entity.entity_id for entity in entries} == {
+            "sensor.gwf_water_meter_meter_reading",
+            "sensor.gwf_water_meter_water_flow",
+            "sensor.gwf_water_meter_reading_deviation",
+            "sensor.gwf_water_meter_reading_deviation_percentage",
+            "sensor.gwf_water_meter_calibration_factor",
+            "number.gwf_water_meter_enter_meter_reading",
+            "number.gwf_water_meter_water_tariff",
+            "button.gwf_water_meter_save_reading",
+            "binary_sensor.gwf_water_meter_continuous_water_use",
+        }
+        reading_id = "sensor.gwf_water_meter_meter_reading"
+        assert registry.async_get(reading_id).original_name == "Zählerstand"
         meter = entry.runtime_data
         print("Loaded", entry.state, flush=True)
         from homeassistant.helpers.translation import async_get_translations
@@ -205,8 +223,13 @@ async def main(folder, restarting=False):
             (t, v) for k, t, v, _ in changed_costs if k == "gwf_meter:wasserkosten"
         )[1]
         assert latest < max(costs.values())
+        registry.async_update_entity(
+            reading_id, new_entity_id="sensor.custom_water_meter_reading"
+        )
+        await hass.async_block_till_done()
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
+        assert hass.states.get("sensor.custom_water_meter_reading") is not None
         assert (
             entry.runtime_data.view["readings"] == 4
             and entry.runtime_data.view["pulses"] == 6200
