@@ -19,6 +19,8 @@ All STLs are in millimetres and already oriented. Start at 100% scale with PETG,
 
 ## Sensor
 
+![Top views with the lids removed, showing the sensor locating pins, cable exit and orientation of the Feather on the tray.](img/enclosure-interiors.svg)
+
 <a href="img/strap-and-cable.jpg"><img src="img/strap-and-cable.jpg" width="420" alt="Oblique view of the narrow sensor case, the strap threaded through its white guides, and the black-sleeved cable leading to the larger Feather case."></a>
 
 The cable leaves the end of the sensor housing and follows the strap to the Feather. The blue lid is clear to swing open for a manual reading. *Photo by cloakedch, [CC BY 4.0](../LICENSES/CC-BY-4.0.txt).*

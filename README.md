@@ -36,6 +36,8 @@ The mount was designed for a **72 mm circular plastic register**, **15 mm** of e
 
 ## What you get
 
+![Illustrated Home Assistant example showing the live meter reading, flow and how to save a dial reading.](docs/img/using-the-reader.svg)
+
 - A live reading in m³, rolling flow in L/min, and an alert for two hours of sustained use.
 - A reading journal that keeps the original estimate, shows deviation, and lets you correct an entry.
 - Reconciled hourly water and cost statistics for the Energy dashboard. Prices use CHF/m³.

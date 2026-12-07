@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 428" role="img" aria-labelledby="title desc">
+<title id="title">From dial readings to hourly consumption</title>
+<desc id="desc">The dial advances by 200 litres from 08:00 to 11:00. Pulse shares of 25, 50 and 25 percent allocate 50, 100 and 50 litres to the three hours.</desc>
+<rect x="0" y="0" width="850" height="428" rx="15" fill="#f5f7f4"/>
+<g font-family="DejaVu Sans, Arial, sans-serif" fill="#17383c">
+<text x="26" y="41" font-size="26" font-weight="bold" >From dial readings to hourly consumption</text>
+<text x="26" y="72" font-size="17" fill="#446268">Worked example with two manual readings</text>
+<rect x="25" y="92" width="800" height="82" rx="9" fill="#e0eeeb"/>
+<text x="43" y="123" font-size="17" >08:00  ·  first reading</text>
+<text x="43" y="155" font-size="25" font-weight="bold" >10.000 m³</text>
+<text x="340" y="123" font-size="17" >Water used</text>
+<text x="340" y="155" font-size="25" font-weight="bold" >200 L</text>
+<text x="634" y="123" font-size="17" >11:00  ·  next reading</text>
+<text x="634" y="155" font-size="25" font-weight="bold" >10.200 m³</text>
+<text x="26" y="213" font-size="17" font-weight="bold" >Hour</text>
+<text x="178" y="213" font-size="17" font-weight="bold" >Share of pulses</text>
+<text x="816" y="213" font-size="17" font-weight="bold" text-anchor="end">Corrected volume</text>
+<line x1="26" y1="225" x2="822" y2="225" stroke="#ccdbd9" />
+<text x="26" y="250" font-size="19" >08–09</text>
+<text x="182" y="250" font-size="19" font-weight="bold" >25%</text>
+<rect x="272" y="232" width="200" height="21" rx="3" fill="#086c70"/>
+<text x="816" y="250" font-size="20" font-weight="bold" text-anchor="end">50 L</text>
+<line x1="26" y1="273" x2="822" y2="273" stroke="#ccdbd9" />
+<text x="26" y="298" font-size="19" >09–10</text>
+<text x="182" y="298" font-size="19" font-weight="bold" >50%</text>
+<rect x="272" y="280" width="400" height="21" rx="3" fill="#32678e"/>
+<text x="816" y="298" font-size="20" font-weight="bold" text-anchor="end">100 L</text>
+<line x1="26" y1="321" x2="822" y2="321" stroke="#ccdbd9" />
+<text x="26" y="346" font-size="19" >10–11</text>
+<text x="182" y="346" font-size="19" font-weight="bold" >25%</text>
+<rect x="272" y="328" width="200" height="21" rx="3" fill="#086c70"/>
+<text x="816" y="346" font-size="20" font-weight="bold" text-anchor="end">50 L</text>
+<text x="26" y="403" font-size="18" >08:00–09:00 accounts for 25% of the pulses, so it receives 25% × 200 L = 50 L.</text>
+</g>
+</svg>

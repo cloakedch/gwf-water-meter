@@ -12,6 +12,10 @@
 
 Press **Start signal test** and draw water for 30 seconds. The result reports Y-axis minimum and maximum in µT and the number of complete crossings with a margin. The reference thresholds in the YAML are **−51.5 and −50.0 µT**. They depend on position, axis and orientation. Three cycles that cross both thresholds with 0.3 µT of additional margin produce “Good signal”.
 
+![Illustrative 30-second tests on the same scale. Still water gives zero test cycles. With flow, the signal reaches −51.8 µT and then −49.7 µT four times.](img/signal-test.svg)
+
+Compare **Signal test result** for two separate runs: one with all taps closed, one during a steady draw. The Feather reports the range and cycle count as text. A “Check flow and sensor position” result with the water off is expected. During the draw, look for at least three complete cycles; the minimum and maximum alone cannot tell you how many cycles occurred.
+
 If the result shows no cycles during a steady draw, compare the minimum and maximum with the thresholds. Try rotating or sliding the sensor slightly. If necessary, choose `low_threshold` and `high_threshold` comfortably inside the observed swing and farther apart than the still-water noise. Flash the change and repeat. Keep the 16 ms sample interval and the installation position fixed during verification.
 
 With water off, the session pulse count should stay still. Record the dial and pulse count, draw a measured quantity quickly, then repeat slowly. Compare pulses per litre for both runs. A substantial difference is a reason to check alignment and missed crossings before trusting the volume conversion. If possible test the fastest outlet that will actually be used.
