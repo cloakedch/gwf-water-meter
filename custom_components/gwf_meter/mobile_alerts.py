@@ -46,16 +46,17 @@ class MobileAlerts:
             service = self.entry.options.get(f"{kind}_phone", "none")
             if service == "none":
                 self.pending.pop(kind)
-            elif kind not in self.running and monotonic() >= self.retry_after.get(
-                kind, 0
+                continue
+            if (
+                kind not in self.running
+                and monotonic() >= self.retry_after.get(kind, 0)
+                and service.startswith("mobile_app_")
+                and self.hass.services.has_service("notify", service)
             ):
-                if service.startswith("mobile_app_") and self.hass.services.has_service(
-                    "notify", service
-                ):
-                    self.running.add(kind)
-                    self.hass.async_create_task(
-                        self._deliver(kind, service, self.pending[kind])
-                    )
+                self.running.add(kind)
+                self.hass.async_create_task(
+                    self._deliver(kind, service, self.pending[kind])
+                )
 
     async def _deliver(self, kind, service, item):
         payload, due = item

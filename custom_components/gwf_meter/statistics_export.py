@@ -7,6 +7,7 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.db_schema import Statistics, StatisticsMeta
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import async_add_external_statistics
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.helpers.recorder import session_scope
 from sqlalchemy import func, select
 
@@ -122,12 +123,17 @@ async def write_batch(hass, batch):
                 data,
             )
     if changed:
-        await recorder.async_block_till_done()
+        # A worker can already have dequeued the final import while its SQL
+        # transaction is still open. Always put a barrier behind our imports.
+        committed = hass.loop.create_future()
+        recorder.queue_task(SynchronizeTask(committed))
+        await committed
         written = await read()
-        if any(
-            not matching(written.get(key), *values) for key, values in changed.items()
-        ):
-            raise RuntimeError("Recorder did not persist the water statistics batch")
+        for key, values in changed.items():
+            if not matching(written.get(key), *values):
+                raise RuntimeError(
+                    f"Recorder did not persist {key[0]} for UTC hour {key[1]}"
+                )
 
 
 def latest_consumption_hour(hass):

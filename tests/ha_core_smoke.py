@@ -357,6 +357,16 @@ async def main(folder, restarting=False):
         )
         preview_l = next(i for i in ids if i.endswith("reading_deviation"))
         preview_pct = next(i for i in ids if i.endswith("reading_deviation_percentage"))
+        from homeassistant.exceptions import ServiceValidationError
+        await call("number", "set_value", {"entity_id": number, "value": 132.6}, blocking=True)
+        try:
+            await call("button", "press", {"entity_id": button}, blocking=True)
+        except ServiceValidationError as err:
+            assert err.translation_key == "confirm_button" and "estimate" in err.translation_placeholders
+        else:
+            raise AssertionError("Unusual reading was accepted without confirmation")
+        assert meter.view["readings"] == 3
+        await call("number", "set_value", {"entity_id": number, "value": 120.26}, blocking=True)
         assert hass.states.get(preview_l).state not in ("unknown", "unavailable")
         assert hass.states.get(preview_pct).state not in ("unknown", "unavailable")
         await call("button", "press", {"entity_id": button}, blocking=True)

@@ -122,11 +122,9 @@ class MeterOptions(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data={**options, **user_input})
         services = self.hass.services.async_services().get("notify", {})
-        phones = sorted(
-            {name for name in services if name.startswith("mobile_app_")}
-            | {options[k] for kind in ALERT_TYPES if (k := f"{kind}_phone") in options}
-            - {"none"}
-        )
+        registered = {name for name in services if name.startswith("mobile_app_")}
+        configured = {options.get(f"{kind}_phone", "none") for kind in ALERT_TYPES}
+        phones = sorted(registered | (configured - {"none"}))
         choices = [
             selector.SelectOptionDict(
                 value=name, label=name.removeprefix("mobile_app_").replace("_", " ")
