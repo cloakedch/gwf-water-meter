@@ -7,7 +7,7 @@ import sqlite3
 from bisect import bisect_right
 from collections import deque
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 HOUR = 3_600_000
@@ -15,6 +15,18 @@ START_FACTOR = 31.4
 DEFAULT_PRICE = 3.20
 MAX_PRICE = 1000.0
 PACKET = re.compile(r"([0-9a-f]{8}):(\d{1,19}):(\d{1,19})")
+
+
+def reading_reminder_day(local_now: datetime) -> date:
+    """Use the local day starting at 09:00 for reminders."""
+    return (local_now - timedelta(hours=9)).date()
+
+
+def reading_reminder_dates(anchor: date, today: date, interval: int):
+    """Return the latest due date and the next date, on the original cadence."""
+    elapsed_intervals = max(0, (today - anchor).days // interval)
+    latest = anchor + timedelta(days=elapsed_intervals * interval)
+    return (latest if elapsed_intervals else None), latest + timedelta(days=interval)
 
 
 class Curve:
@@ -104,9 +116,7 @@ class Flow:
         if self.session is None or t - self.start < self.WINDOW:
             return None, None
         active = self.last_flow is not None and t - self.last_flow <= self.WINDOW
-        sustained = bool(
-            active and self.last_flow - self.first_flow >= alert_after
-        )
+        sustained = bool(active and self.last_flow - self.first_flow >= alert_after)
         return round(sum(n for _, n in self.samples) / factor, 3), sustained
 
 

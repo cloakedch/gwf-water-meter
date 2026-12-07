@@ -2,6 +2,8 @@
 
 import sys
 import unittest
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,6 +11,21 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "custom_components/gwf_meter")
 )
 from model import HOUR, Archive
+
+
+class ReadingReminderTest(unittest.TestCase):
+    def test_fixed_days_and_local_morning(self):
+        from model import reading_reminder_dates, reading_reminder_day
+
+        zone = ZoneInfo("Europe/Zurich")
+        for hour, minute, expected in [(8, 59, date(2027, 3, 27)), (9, 0, date(2027, 3, 28))]:
+            self.assertEqual(reading_reminder_day(datetime(2027, 3, 28, hour, minute, tzinfo=zone)), expected)
+        anchor = date(2026, 12, 6)
+        self.assertEqual(reading_reminder_dates(anchor, date(2027, 3, 5), 90), (None, date(2027, 3, 6)))
+        self.assertEqual(reading_reminder_dates(anchor, date(2027, 3, 6), 90), (date(2027, 3, 6), date(2027, 6, 4)))
+        self.assertEqual(reading_reminder_dates(anchor, date(2027, 6, 7), 90), (date(2027, 6, 4), date(2027, 9, 2)))
+        self.assertEqual(reading_reminder_dates(date(2028, 2, 28), date(2028, 2, 29), 1),
+                         (date(2028, 2, 29), date(2028, 3, 1)))
 
 
 class ArchiveTest(unittest.TestCase):

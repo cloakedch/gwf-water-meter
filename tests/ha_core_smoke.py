@@ -4,8 +4,9 @@ import logging
 import subprocess
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components.energy import async_get_manager
@@ -46,6 +47,59 @@ async def legacy_rows(hass):
     return await get_instance(hass).async_add_executor_job(read)
 
 
+async def check_reading_reminders(hass, entry, menu):
+    from homeassistant.components import persistent_notification
+    from homeassistant.util import dt as dt_util
+
+    meter = entry.runtime_data
+    options = hass.config_entries.options
+    today = dt_util.now().replace(hour=10, minute=0, second=0, microsecond=0)
+    baseline = today - timedelta(days=180)
+    real_view = meter.view
+    meter.view = {**real_view, "last_reading_ms": int(baseline.timestamp() * 1000)}
+    form = await menu("reading_reminder")
+    assert {k.schema: k.default() for k in form["data_schema"].schema} == {
+        "reading_reminder_enabled": True, "reading_interval_days": 90,
+    }
+    options.async_abort(form["flow_id"])
+    with patch.object(dt_util, "now", return_value=today), patch.object(meter, "notify", wraps=meter.notify) as notify:
+        # Catch up only the latest due period. Repeated sensor packets do not re-notify.
+        meter.update_reading_reminder(today)
+        meter.update_reading_reminder(today)
+        notify.assert_called_once_with("reading_reminder", days=90)
+        assert meter.open_reading_reminder == today.date().isoformat()
+        persistent_notification.async_dismiss(hass, "gwf_meter_reading_reminder")
+        await hass.async_block_till_done()
+        assert entry.data["reading_reminder_dismissed"] == today.date().isoformat()
+        meter.update_reading_reminder(today)
+        notify.assert_called_once()
+        meter.update_reading_reminder(today + timedelta(days=90))
+        assert notify.call_count == 2
+
+        form = await menu("reading_reminder")
+        result = await options.async_configure(form["flow_id"], {"reading_reminder_enabled": False, "reading_interval_days": 30})
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert meter.next_reading_reminder is None and meter.open_reading_reminder is None
+        assert entry.options["alarm_enabled"] and entry.options["alarm_duration_minutes"] == 20
+
+        form = await menu("reading_reminder")
+        await options.async_configure(form["flow_id"], {"reading_reminder_enabled": True, "reading_interval_days": 30})
+        await hass.async_block_till_done()
+        assert meter.open_reading_reminder is None
+        assert meter.next_reading_reminder == (today + timedelta(days=30)).date().isoformat()
+        future = today + timedelta(days=30)
+        meter.update_reading_reminder(future)
+        notify.assert_called_with("reading_reminder", days=30)
+        # A new physical reading clears the reminder and starts a new interval.
+        meter.view = {**real_view, "last_reading_ms": int(future.timestamp() * 1000)}
+        meter.update_reading_reminder(future)
+        assert meter.open_reading_reminder is None
+        assert meter.next_reading_reminder == (future + timedelta(days=30)).date().isoformat()
+    meter.view = real_view
+    meter.update_reading_reminder(dt_util.now())
+
+
 async def main(folder, restarting=False):
     cfg = Path(folder)
     if not restarting:
@@ -82,6 +136,9 @@ async def main(folder, restarting=False):
             assert not (cfg / "gwf_wasser.sqlite3").exists()
             assert hass.states.get("sensor.custom_water_meter_reading") is not None
             assert entry.runtime_data.view["readings"] == 4
+            assert entry.options["reading_interval_days"] == 30
+            assert entry.options["reading_reminder_enabled"]
+            assert entry.data["reading_reminder_dismissed"]
             assert entry.options["alarm_duration_minutes"] == 20
             assert entry.runtime_data.view["price"] == 4.2
             assert entry.runtime_data.view["pulses"] == 6200
@@ -337,6 +394,7 @@ async def main(folder, restarting=False):
         await hass.async_block_till_done()
         assert meter.sustained is False
         meter.flow = original_flow
+        await check_reading_reminders(hass, entry, menu)
 
         journal = await menu("journal")
         choices = next(iter(journal["data_schema"].schema.values())).config["options"]

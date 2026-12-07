@@ -31,7 +31,8 @@
         "menu_options": {
           "journal": "Ableseprotokoll und Korrektur",
           "tariff": "Tarif mit Gültigkeitsdatum",
-          "continuous_use_alarm": "Alarm bei Dauerverbrauch"
+          "continuous_use_alarm": "Alarm bei Dauerverbrauch",
+          "reading_reminder": "Ableseerinnerung"
         }
       },
       "journal": {
@@ -63,6 +64,14 @@
           "alarm_enabled": "Alarm aktiv",
           "alarm_duration_minutes": "Dauer in Minuten"
         }
+      },
+      "reading_reminder": {
+        "title": "Ableseerinnerung",
+        "description": "Home Assistant erinnert dich um 09:00 Uhr Ortszeit an die Ablesung. Jede neue Ablesung startet das Intervall ab ihrem Ablesedatum neu.",
+        "data": {
+          "reading_reminder_enabled": "Erinnerung aktiv",
+          "reading_interval_days": "Intervall in Tagen"
+        }
       }
     },
     "error": {
@@ -74,7 +83,8 @@
       "reading_exists": "Für diesen Zeitpunkt gibt es bereits eine Ablesung. Aktiviere „Ersetzen“, um sie zu ändern.",
       "reading_order": "Der Zählerstand muss zwischen der vorherigen und der nächsten Ablesung liegen.",
       "invalid_range": "Der Zeitraum oder die Anzahl der Messpunkte ist ungültig.",
-      "invalid_duration": "Gib eine ganze Zahl zwischen 1 und 10080 Minuten ein."
+      "invalid_duration": "Gib eine ganze Zahl zwischen 1 und 10080 Minuten ein.",
+      "invalid_reading_interval": "Gib eine ganze Anzahl von 1 bis 3650 Tagen ein."
     },
     "abort": {
       "empty_journal": "Es gibt noch keine gespeicherte Ablesung."
@@ -156,6 +166,9 @@
           },
           "pulses_per_litre": {
             "name": "Impulse pro Liter"
+          },
+          "next_reading_reminder": {
+            "name": "Nächste Ableseerinnerung"
           }
         }
       }
@@ -234,6 +247,10 @@
     "calibration_complete": {
       "title": "Wasserzähler kalibriert",
       "description": "Abgelesene Differenz: {litres} L. Gezählte Impulse: {pulses}. Kalibrierfaktor: {factor} Impulse/L."
+    },
+    "reading_reminder": {
+      "title": "Wasserzähler ablesen",
+      "description": "Dein Ableseintervall von {days} Tagen ist erreicht. Lies den mechanischen Zähler bei stillstehendem Wasser ab, gib den Stand unter „Ablesung eingeben“ ein und drücke „Ablesung speichern“."
     }
   }
 }

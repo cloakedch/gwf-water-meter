@@ -46,6 +46,7 @@ class CalibrationStatus(MeterEntity, SensorEntity):
     def extra_state_attributes(self):
         view = self.meter.view
         return {
+            "next_reading_reminder": self.meter.next_reading_reminder,
             "reference_litres": view["reference_litres"],
             "reference_pulses": view["reference_pulses"],
             "pulses_per_litre": round(view["factor"], 6),

@@ -31,7 +31,8 @@
         "menu_options": {
           "journal": "Reading journal and corrections",
           "tariff": "Tariff with effective date",
-          "continuous_use_alarm": "Continuous water use alarm"
+          "continuous_use_alarm": "Continuous water use alarm",
+          "reading_reminder": "Meter reading reminder"
         }
       },
       "journal": {
@@ -63,6 +64,14 @@
           "alarm_enabled": "Enable alarm",
           "alarm_duration_minutes": "Duration in minutes"
         }
+      },
+      "reading_reminder": {
+        "title": "Meter reading reminder",
+        "description": "Home Assistant reminds you at 09:00 local time. Each new dial reading starts the interval again from its reading date.",
+        "data": {
+          "reading_reminder_enabled": "Enable reminder",
+          "reading_interval_days": "Interval in days"
+        }
       }
     },
     "error": {
@@ -74,7 +83,8 @@
       "reading_exists": "A reading already exists at this time. Select Replace to edit it.",
       "reading_order": "The reading must be between the adjacent meter readings.",
       "invalid_range": "Invalid time range or page size.",
-      "invalid_duration": "Enter a whole number from 1 to 10080 minutes."
+      "invalid_duration": "Enter a whole number from 1 to 10080 minutes.",
+      "invalid_reading_interval": "Enter a whole number from 1 to 3650 days."
     },
     "abort": {
       "empty_journal": "No readings have been saved yet."
@@ -156,6 +166,9 @@
           },
           "pulses_per_litre": {
             "name": "Pulses per litre"
+          },
+          "next_reading_reminder": {
+            "name": "Next reading reminder"
           }
         }
       }
@@ -234,6 +247,10 @@
     "calibration_complete": {
       "title": "Water meter calibrated",
       "description": "Measured difference: {litres} L. Recorded pulses: {pulses}. Calibration factor: {factor} pulses/L."
+    },
+    "reading_reminder": {
+      "title": "Read the water meter",
+      "description": "Your {days}-day reading interval is due. With the water off, read the mechanical dial, enter the value in Enter meter reading and press Save reading."
     }
   }
 }

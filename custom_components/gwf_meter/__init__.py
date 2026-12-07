@@ -29,12 +29,20 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DEFAULT_ALARM_MINUTES,
+    DEFAULT_READING_INTERVAL_DAYS,
     DOMAIN,
     PLATFORMS,
     WATER_CONSUMPTION_ID,
     WATER_COST_ID,
 )
-from .model import HOUR, PACKET, Archive, Flow
+from .model import (
+    HOUR,
+    PACKET,
+    Archive,
+    Flow,
+    reading_reminder_dates,
+    reading_reminder_day,
+)
 from .statistic_migration import async_migrate_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -79,18 +87,22 @@ class Meter:
         self.statistics_ready = False
         self.active = True
         self.notification_text = {}
+        self.open_reading_reminder = None
+        self.next_reading_reminder = None
 
     async def job(self, method, *args):
         return await self.hass.async_add_executor_job(method, *args)
 
     async def refresh(self):
         self.view = await self.job(self.archive.snapshot, now_ms())
+        self.update_reading_reminder(dt_util.now())
         if (
             self.view["calibration_status"] == "second_reading_due"
             and self.view["online"]
             and not self.entry.data.get("calibration_reminder_sent")
         ):
-            self.notify("calibration_reminder")
+            if self.open_reading_reminder is None:
+                self.notify("calibration_reminder")
             self.hass.config_entries.async_update_entry(
                 self.entry, data={**self.entry.data, "calibration_reminder_sent": True}
             )
@@ -105,6 +117,64 @@ class Meter:
             title=self.notification_text[f"{prefix}.title"],
             notification_id=f"gwf_meter_{'continuous_water_use' if key == 'continuous_use' else key}",
         )
+
+    @callback
+    def update_reading_reminder(self, local_now):
+        options = self.entry.options
+        due = None
+        self.next_reading_reminder = None
+        if options.get("reading_reminder_enabled", True):
+            last = self.view.get("last_reading_ms")
+            reference = (
+                self.entry.created_at
+                if last is None
+                else datetime.fromtimestamp(last / 1000, UTC)
+            )
+            interval = options.get(
+                "reading_interval_days", DEFAULT_READING_INTERVAL_DAYS
+            )
+            latest, upcoming = reading_reminder_dates(
+                dt_util.as_local(reference).date(),
+                reading_reminder_day(local_now),
+                interval,
+            )
+            self.next_reading_reminder = upcoming.isoformat()
+            if latest is not None:
+                due = latest.isoformat()
+                if due <= self.entry.data.get(
+                    "reading_reminder_dismissed", ""
+                ) or due <= options.get("reading_reminder_resume_after", ""):
+                    due = None
+
+        if due == self.open_reading_reminder:
+            return
+        self.open_reading_reminder = due
+        if due is None:
+            persistent_notification.async_dismiss(
+                self.hass, "gwf_meter_reading_reminder"
+            )
+        else:
+            # Both reminders ask for the same physical reading.
+            persistent_notification.async_dismiss(
+                self.hass, "gwf_meter_calibration_reminder"
+            )
+            self.notify("reading_reminder", days=interval)
+
+    @callback
+    def notification_changed(self, update_type, notifications):
+        if (
+            update_type == persistent_notification.UpdateType.REMOVED
+            and "gwf_meter_reading_reminder" in notifications
+            and self.open_reading_reminder
+        ):
+            self.hass.config_entries.async_update_entry(
+                self.entry,
+                data={
+                    **self.entry.data,
+                    "reading_reminder_dismissed": self.open_reading_reminder,
+                },
+            )
+            self.open_reading_reminder = None
 
     @callback
     def update_flow(self, t):
@@ -123,6 +193,7 @@ class Meter:
         async with self.lock:
             if self.active:
                 self.update_flow(int(when.timestamp() * 1000))
+                self.update_reading_reminder(dt_util.as_local(when))
                 async_dispatcher_send(self.hass, SIGNAL)
 
     async def feed(self, t, state):
@@ -373,7 +444,7 @@ async def async_setup_entry(hass, entry):
     registry = er.async_get(hass)
     unsubscribe = None
     selected = None
-    alarm_options = entry.options
+    previous_options = entry.options
 
     @callback
     def changed(event):
@@ -425,26 +496,37 @@ async def async_setup_entry(hass, entry):
         hass.async_create_task(meter.feed(now_ms(), state))
 
     async def settings_changed(hass, updated):
-        nonlocal alarm_options
+        nonlocal previous_options
         if selected != (updated.data["source"], updated.data.get("source_registry_id")):
             hass.config_entries.async_schedule_reload(updated.entry_id)
             return
-        if updated.options == alarm_options:
+        if updated.options == previous_options:
             return
-        alarm_options = updated.options
+        alarm_changed = any(
+            previous_options.get(key) != updated.options.get(key)
+            for key in ("alarm_enabled", "alarm_duration_minutes")
+        )
+        previous_options = updated.options
         async with meter.lock:
             if meter.active and meter.view:
-                meter.update_flow(now_ms())
-                if not meter.sustained:
-                    persistent_notification.async_dismiss(
-                        hass, "gwf_meter_continuous_water_use"
-                    )
+                meter.update_reading_reminder(dt_util.now())
+                if alarm_changed:
+                    meter.update_flow(now_ms())
+                    if not meter.sustained:
+                        persistent_notification.async_dismiss(
+                            hass, "gwf_meter_continuous_water_use"
+                        )
                 async_dispatcher_send(hass, SIGNAL)
 
     entry.async_on_unload(
         hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_changed)
     )
     entry.async_on_unload(lambda: unsubscribe() if unsubscribe else None)
+    entry.async_on_unload(
+        persistent_notification.async_register_callback(
+            hass, meter.notification_changed
+        )
+    )
     bind_source()
     await meter.feed(now_ms(), hass.states.get(meter.source) if meter.source else None)
     entry.async_on_unload(entry.add_update_listener(settings_changed))
@@ -477,5 +559,7 @@ async def async_unload_entry(hass, entry):
     async with meter.lock:
         meter.active = False
         await meter.job(meter.archive.ingest, now_ms(), None)
+    meter.open_reading_reminder = None
+    persistent_notification.async_dismiss(hass, "gwf_meter_reading_reminder")
     hass.data.pop(DOMAIN, None)
     return True

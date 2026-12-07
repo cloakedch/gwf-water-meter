@@ -8,8 +8,14 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_ALARM_MINUTES, DOMAIN, MAX_ALARM_MINUTES
-from .model import MAX_PRICE, PACKET
+from .const import (
+    DEFAULT_ALARM_MINUTES,
+    DEFAULT_READING_INTERVAL_DAYS,
+    DOMAIN,
+    MAX_ALARM_MINUTES,
+    MAX_READING_INTERVAL_DAYS,
+)
+from .model import MAX_PRICE, PACKET, reading_reminder_day
 
 
 class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -96,7 +102,56 @@ class MeterOptions(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
-            step_id="init", menu_options=["journal", "tariff", "continuous_use_alarm"]
+            step_id="init",
+            menu_options=[
+                "journal",
+                "tariff",
+                "continuous_use_alarm",
+                "reading_reminder",
+            ],
+        )
+
+    async def async_step_reading_reminder(self, user_input=None):
+        options = self.config_entry.options
+        errors = {}
+        if user_input is not None:
+            days = user_input["reading_interval_days"]
+            if days.is_integer() and 1 <= days <= MAX_READING_INTERVAL_DAYS:
+                updated = {**options, **user_input, "reading_interval_days": int(days)}
+                if user_input["reading_reminder_enabled"] and not options.get(
+                    "reading_reminder_enabled", True
+                ):
+                    # Do not replay reminders from the period spent disabled.
+                    updated["reading_reminder_resume_after"] = reading_reminder_day(
+                        dt_util.now()
+                    ).isoformat()
+                return self.async_create_entry(title="", data=updated)
+            errors["reading_interval_days"] = "invalid_reading_interval"
+        return self.async_show_form(
+            step_id="reading_reminder",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "reading_reminder_enabled",
+                        default=options.get("reading_reminder_enabled", True),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        "reading_interval_days",
+                        default=options.get(
+                            "reading_interval_days", DEFAULT_READING_INTERVAL_DAYS
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=1,
+                            max=MAX_READING_INTERVAL_DAYS,
+                            step=1,
+                            unit_of_measurement="d",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                }
+            ),
         )
 
     async def async_step_continuous_use_alarm(self, user_input=None):
