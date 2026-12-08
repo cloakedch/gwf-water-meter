@@ -75,7 +75,42 @@ class ArchiveTest(unittest.TestCase):
         self.assertAlmostEqual(view["volume"], 100.3)
         self.frame(5, 3000, "0000000b", base=6280)
         self.anchor(5, 100.4)
-        self.assertAlmostEqual(self.store.snapshot(5)["reference_litres"], 100)
+        self.assertAlmostEqual(self.store.snapshot(5)["reference_litres"], 300)
+        self.assertAlmostEqual(self.store.snapshot(5)["factor"], 9280 / 300)
+
+    def test_calibration_across_restarts_and_archive_upgrade(self):
+        self.frame(0, 0)
+        self.anchor(0, 100)
+        self.frame(HOUR, 4000)
+        self.store.heartbeat(HOUR)
+        self.store = Archive(self.store.path)
+        self.store.init()
+        self.store.resume(HOUR + 1)
+        # The first reboot rolls back to an older flash checkpoint.
+        self.frame(HOUR + 2, 800, "0000000b", base=3900)
+        self.frame(2 * HOUR, 1200, "0000000c", base=4700)
+        self.anchor(2 * HOUR, 100.15)
+        self.frame(3 * HOUR, 3200, "0000000c", base=4700)
+        end = 4 * HOUR
+        _, a, b, revision, dirty = self.store.export_batch(end)
+        self.store.acknowledge_export(a, b, revision, dirty)
+        # A pre-1.6.2 archive has already exported estimates using the old factor.
+        with self.store.connect() as db:
+            db.execute("PRAGMA user_version=0")
+        self.store.init()
+        view = self.store.snapshot(end)
+        self.assertEqual(view["calibration_status"], "calibrated")
+        self.assertEqual(view["reference_pulses"], 6000)
+        self.assertAlmostEqual(view["factor"], 40)
+        self.assertAlmostEqual(view["volume"], 100.20)
+        _, a, b, revision, dirty = self.store.export_batch(end)
+        self.assertEqual((a, b, dirty), (2 * HOUR, end, True))
+        last = self.store.hours(a, b)[-1]
+        self.assertAlmostEqual(last[2], 0.20)
+        self.assertAlmostEqual(last[3], 0.64)
+        self.store.acknowledge_export(a, b, revision, dirty)
+        self.store.init()
+        self.assertIsNone(self.store.export_batch(end))
 
     def test_export_progress_survives_restart_and_concurrent_edit(self):
         for h in range(8):

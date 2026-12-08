@@ -31,19 +31,19 @@ def reading_reminder_dates(anchor: date, today: date, interval: int):
 
 class Curve:
     def __init__(self, anchors):
-        self.anchors = [row[:3] for row in anchors]
+        self.anchors = anchors
         self.times = [a[0] for a in anchors]
         self.factor = START_FACTOR
         self.unallocated = [0.0]
         self.reference_pulses = 0
         self.reference_litres = 0.0
-        for (_, pa, va, boot_a), (_, pb, vb, boot_b) in itertools.pairwise(anchors):
+        for (_, pa, va), (_, pb, vb) in itertools.pairwise(anchors):
             volume = vb - va
             pulses = pb - pa
             self.unallocated.append(
                 self.unallocated[-1] + (volume if pulses == 0 else 0)
             )
-            if pulses > 0 and volume > 0 and boot_a is not None and boot_a == boot_b:
+            if pulses > 0 and volume > 0:
                 self.reference_pulses += pulses
                 self.reference_litres += volume * 1000
         if self.reference_litres:
@@ -171,6 +171,15 @@ class Archive:
                   since INTEGER PRIMARY KEY, price REAL NOT NULL CHECK (price >= 0));
             """)
 
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                # Between manual readings, hourly volumes are already reconciled.
+                # Only estimates from the final reading onward can use a new factor.
+                (latest,) = db.execute("SELECT MAX(t) FROM readings").fetchone()
+                if latest is not None:
+                    self.invalidate(db, latest)
+                db.execute("PRAGMA user_version=1")
+
     @staticmethod
     def invalidate(db, start, stop=None):
         """Enqueue already published hours. The revision also fences in-flight batches."""
@@ -282,12 +291,8 @@ class Archive:
 
     @staticmethod
     def curve(db):
-        return Curve(
-            db.execute("""
-            SELECT r.t,r.p,r.v,(SELECT boot FROM points WHERE t<=r.t ORDER BY t DESC LIMIT 1)
-            FROM readings r ORDER BY r.t
-        """).fetchall()
-        )
+        # readings.p is the durable total assembled across reader sessions by ingest().
+        return Curve(db.execute("SELECT t,p,v FROM readings ORDER BY t").fetchall())
 
     @staticmethod
     def last(db, t):
