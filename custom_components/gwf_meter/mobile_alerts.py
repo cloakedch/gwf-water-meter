@@ -29,13 +29,23 @@ class MobileAlerts:
             else "/config/integrations/integration/gwf_meter"
         )
         payload = {"kind": kind, "title": title, "message": message, "url": path}
-        if due is None or self.entry.data.get("reading_event_date") != due:
+        event_key = (
+            "reading_event_date"
+            if kind == "reading_reminder"
+            else "continuous_event_start"
+        )
+        push_key = (
+            "reading_push_date"
+            if kind == "reading_reminder"
+            else "continuous_push_start"
+        )
+        if due is None or self.entry.data.get(event_key) != due:
             self.hass.bus.async_fire("gwf_meter_alert", payload)
             if due is not None:
                 self.hass.config_entries.async_update_entry(
-                    self.entry, data={**self.entry.data, "reading_event_date": due}
+                    self.entry, data={**self.entry.data, event_key: due}
                 )
-        if due is None or self.entry.data.get("reading_push_date") != due:
+        if due is None or self.entry.data.get(push_key) != due:
             self.pending[kind] = (payload, due)
             self.retry_after.pop(kind, None)
             self.retry()
@@ -81,8 +91,13 @@ class MobileAlerts:
                 blocking=True,
             )
             if due is not None:
+                push_key = (
+                    "reading_push_date"
+                    if kind == "reading_reminder"
+                    else "continuous_push_start"
+                )
                 self.hass.config_entries.async_update_entry(
-                    self.entry, data={**self.entry.data, "reading_push_date": due}
+                    self.entry, data={**self.entry.data, push_key: due}
                 )
             if self.pending.get(kind) == item:
                 self.pending.pop(kind)

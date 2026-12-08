@@ -39,10 +39,11 @@ from .model import (
     Archive,
     Flow,
     UnusualReading,
+    continuous_use,
     reading_reminder_dates,
     reading_reminder_day,
 )
-from .statistics_export import missing_ranges, write_batch
+from .statistics_export import missing_ranges, sync_batch
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -82,6 +83,8 @@ class Meter:
         self.export_lock = asyncio.Lock()
         self.view = {}
         self.draft = None
+        self.generation = entry.data.get("reader_generation", "initial")
+        self.episode = (None, None)
         self.reading_confirmation = None
         self.flow = Flow()
         self.flow_rate = self.sustained = None
@@ -108,6 +111,9 @@ class Meter:
             self.hass.config_entries.async_update_entry(
                 self.entry, data={**self.entry.data, "calibration_reminder_sent": True}
             )
+
+    @callback
+    def publish(self):
         async_dispatcher_send(self.hass, SIGNAL)
 
     @callback
@@ -127,7 +133,11 @@ class Meter:
                 key,
                 title,
                 message,
-                self.open_reading_reminder if key == "reading_reminder" else None,
+                (
+                    self.open_reading_reminder
+                    if key == "reading_reminder"
+                    else self.episode[0]
+                ),
             )
 
     @callback
@@ -196,22 +206,32 @@ class Meter:
         minutes = options.get("alarm_duration_minutes", DEFAULT_ALARM_MINUTES)
         enabled = options.get("alarm_enabled", True)
         was_active = self.sustained
-        self.flow_rate, sustained = self.flow.values(
-            t, self.view["factor"], minutes * 60_000
+        self.flow_rate = self.flow.rate(t, self.view["factor"])
+        sustained = (
+            continuous_use(t, *self.episode, minutes * 60_000)
+            if self.view["online"]
+            else None
         )
         self.sustained = sustained if enabled else False
         if self.sustained and not was_active:
-            self.notify("continuous_use", minutes=minutes, flow=f"{self.flow_rate:.2f}")
+            rate = "–" if self.flow_rate is None else f"{self.flow_rate:.2f}"
+            self.notify("continuous_use", minutes=minutes, flow=rate)
         if not self.sustained:
             self.mobile.pending.pop("continuous_use", None)
 
     async def clock(self, when):
         async with self.lock:
             if self.active:
+                before = (self.flow_rate, self.sustained, self.next_reading_reminder)
                 self.update_flow(int(when.timestamp() * 1000))
                 self.update_reading_reminder(dt_util.as_local(when))
                 self.mobile.retry()
-                async_dispatcher_send(self.hass, SIGNAL)
+                if before != (
+                    self.flow_rate,
+                    self.sustained,
+                    self.next_reading_reminder,
+                ):
+                    self.publish()
 
     async def feed(self, t, state):
         packet = state.state if state and not state.attributes.get("restored") else None
@@ -226,21 +246,29 @@ class Meter:
                     self.source,
                 )
                 packet = None
-            await self.job(self.archive.ingest, t, packet)
+            self.episode = await self.job(
+                self.archive.ingest, t, packet, self.generation
+            )
             await self.refresh()
             self.flow.observe(
                 t, packet.split(":", 1)[0] if packet else None, self.view["pulses"]
             )
             self.update_flow(t)
-            async_dispatcher_send(self.hass, SIGNAL)
+            self.publish()
 
     async def record(
-        self, value, t=None, replace=False, expected=None, confirm_unusual=False
+        self,
+        value,
+        t=None,
+        replace=False,
+        expected=None,
+        confirm_unusual=False,
+        use_for_calibration=False,
     ):
         async with self.lock:
             now = now_ms()
             try:
-                await self.job(
+                old, new, status, pulses, litres = await self.job(
                     self.archive.record,
                     now if t is None else t,
                     value,
@@ -248,6 +276,7 @@ class Meter:
                     replace,
                     expected,
                     confirm_unusual,
+                    use_for_calibration,
                 )
             except UnusualReading as err:
                 raise ServiceValidationError(
@@ -259,22 +288,24 @@ class Meter:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key=str(err)
                 ) from err
-            previous = self.view.get("calibration_status")
             self.draft = None
             await self.refresh()
-            if (
-                previous != "calibrated"
-                and self.view["calibration_status"] == "calibrated"
-            ):
+            self.update_flow(now)
+            self.publish()
+            if self.view["calibration_status"] == "calibrated":
                 persistent_notification.async_dismiss(
                     self.hass, "gwf_meter_calibration_reminder"
                 )
-                self.notify(
-                    "calibration_complete",
-                    litres=self.view["reference_litres"],
-                    pulses=self.view["reference_pulses"],
-                    factor=round(self.view["factor"], 4),
-                )
+            prefix = f"component.{DOMAIN}.issues.reading_{status}"
+            message = self.notification_text[f"{prefix}.description"].format(
+                old=f"{old:.6g}", new=f"{new:.6g}", pulses=pulses, litres=f"{litres:g}"
+            )
+            persistent_notification.async_create(
+                self.hass,
+                message,
+                title=self.notification_text[f"{prefix}.title"],
+                notification_id="gwf_meter_reading_result",
+            )
         await self.export()
 
     async def set_price(self, value, when=None):
@@ -291,6 +322,7 @@ class Meter:
                     translation_domain=DOMAIN, translation_key=str(err)
                 ) from err
             await self.refresh()
+            self.publish()
 
         if when is not None and when < now_ms():
             await self.export()
@@ -316,18 +348,45 @@ class Meter:
                 if plan is None:
                     break
                 first, start, stop, revision, dirty = plan
-                batch = await self.job(self.archive.hours, start, stop)
-                if start == first:
-                    batch.insert(0, (first - HOUR, None, 0.0, 0.0))
-                await write_batch(self.hass, batch)
+                batch = await self.hour_batch(first, start, stop)
+                await sync_batch(self.hass, batch)
                 await self.job(
                     self.archive.acknowledge_export, start, stop, revision, dirty
                 )
+
+    async def hour_batch(self, first, start, stop):
+        batch = await self.job(self.archive.hours, start, stop)
+        if start == first:
+            batch.insert(0, (first - HOUR, None, 0.0, 0.0))
+        return batch
+
+    async def review_statistics(self, repair=False):
+        ranges = []
+        differences = 0
+        end = now_ms() // HOUR * HOUR
+        async with self.export_lock:
+            first = await self.job(self.archive.first_hour)
+            for start in range(first if first is not None else end, end, 336 * HOUR):
+                if not self.active:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN, translation_key="setup_required"
+                    )
+                stop = min(end, start + 336 * HOUR)
+                batch = await self.hour_batch(first, start, stop)
+                changed = await sync_batch(self.hass, batch, repair=repair)
+                differences += len(changed)
+                for hour in sorted(changed):
+                    if ranges and ranges[-1][1] == hour:
+                        ranges[-1][1] += HOUR
+                    else:
+                        ranges.append([hour, hour + HOUR])
+        return {"different_hours": differences, "ranges_utc_ms": ranges}
 
     async def tick(self, _):
         async with self.lock:
             if self.active:
                 await self.refresh()
+                self.publish()
         await self.export()
 
     async def heartbeat(self, _):
@@ -352,6 +411,7 @@ async def async_setup(hass, config):
             timestamp(when) if when is not None else None,
             call.data.get("replace", False),
             confirm_unusual=call.data.get("confirm_unusual", False),
+            use_for_calibration=call.data.get("use_for_calibration", False),
         )
 
     async def history(call):
@@ -380,8 +440,20 @@ async def async_setup(hass, config):
                 vol.Optional("timestamp"): vol.Any(str, int, datetime),
                 vol.Optional("replace", default=False): cv.boolean,
                 vol.Optional("confirm_unusual", default=False): cv.boolean,
+                vol.Optional("use_for_calibration", default=False): cv.boolean,
             }
         ),
+    )
+
+    async def review(call):
+        return await meter().review_statistics(call.data["repair"])
+
+    hass.services.async_register(
+        DOMAIN,
+        "review_statistics",
+        review,
+        supports_response=SupportsResponse.OPTIONAL,
+        schema=vol.Schema({vol.Optional("repair", default=False): cv.boolean}),
     )
     hass.services.async_register(
         DOMAIN,
@@ -488,7 +560,7 @@ async def async_setup_entry(hass, entry):
                         persistent_notification.async_dismiss(
                             hass, "gwf_meter_continuous_water_use"
                         )
-                async_dispatcher_send(hass, SIGNAL)
+                meter.publish()
 
     entry.async_on_unload(
         hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_changed)

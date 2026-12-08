@@ -1,4 +1,5 @@
 from datetime import date, datetime, time
+from uuid import uuid4
 
 import probatio as vol
 from homeassistant import config_entries
@@ -57,6 +58,13 @@ class GwfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "source_registry_id": registered.id if registered else None,
                 }
                 if entry is not None:
+                    old_id = entry.data.get("source_registry_id")
+                    if old_id:
+                        changed_reader = registered is None or old_id != registered.id
+                    else:
+                        changed_reader = source != entry.data["source"]
+                    if changed_reader:
+                        data["reader_generation"] = uuid4().hex
                     return self.async_update_and_abort(entry, data_updates=data)
                 return self.async_create_entry(title="GWF Water Meter", data=data)
         return self.async_show_form(
@@ -114,6 +122,7 @@ class MeterOptions(config_entries.OptionsFlow):
                 "reading_reminder",
                 "mobile_alerts",
                 "energy_check",
+                "statistics_review",
             ],
         )
 
@@ -162,6 +171,41 @@ class MeterOptions(config_entries.OptionsFlow):
             step_id="energy_check",
             data_schema=vol.Schema({}),
             description_placeholders={"report": report},
+        )
+
+    async def async_step_statistics_review(self, user_input=None):
+        if user_input is not None:
+            if not user_input.get("repair"):
+                return await self.async_step_init()
+            result = await self.meter.review_statistics(repair=True)
+            return self.async_abort(
+                reason="statistics_repaired",
+                description_placeholders={"count": str(result["different_hours"])},
+            )
+        result = await self.meter.review_statistics()
+        ranges = []
+        for start, stop in result["ranges_utc_ms"][:10]:
+            local = [
+                dt_util.as_local(dt_util.utc_from_timestamp(t / 1000)).isoformat(
+                    timespec="minutes"
+                )
+                for t in (start, stop)
+            ]
+            ranges.append(" – ".join(local))
+        if len(result["ranges_utc_ms"]) > 10:
+            ranges.append("…")
+        fields = (
+            {vol.Optional("repair", default=False): selector.BooleanSelector()}
+            if ranges
+            else {}
+        )
+        return self.async_show_form(
+            step_id="statistics_review",
+            data_schema=vol.Schema(fields),
+            description_placeholders={
+                "count": str(result["different_hours"]),
+                "ranges": "\n\n".join(ranges),
+            },
         )
 
     async def async_step_reading_reminder(self, user_input=None):
@@ -298,11 +342,12 @@ class MeterOptions(config_entries.OptionsFlow):
                     True,
                     self.selected["actual"],
                     confirm_unusual=user_input.get("confirm_unusual", False),
+                    use_for_calibration=user_input.get("use_for_calibration", False),
                 )
             except ServiceValidationError as err:
                 if err.translation_key == "unusual_reading":
                     self.reading_warning = err.translation_placeholders
-                    self.proposed_reading = user_input["reading"]
+                    self.proposed_reading = dict(user_input)
                     return await self.async_step_confirm_correction()
                 errors["base"] = err.translation_key or "failed"
             else:
@@ -315,6 +360,9 @@ class MeterOptions(config_entries.OptionsFlow):
             description_placeholders={"info": detail},
             data_schema=vol.Schema(
                 {
+                    vol.Optional(
+                        "use_for_calibration", default=False
+                    ): selector.BooleanSelector(),
                     vol.Required(
                         "reading", default=self.selected["actual"]
                     ): selector.NumberSelector(
@@ -325,7 +373,7 @@ class MeterOptions(config_entries.OptionsFlow):
                             mode=selector.NumberSelectorMode.BOX,
                             unit_of_measurement="m³",
                         )
-                    )
+                    ),
                 }
             ),
         )
@@ -335,7 +383,7 @@ class MeterOptions(config_entries.OptionsFlow):
             if not user_input["confirm"]:
                 return await self.async_step_correct_reading()
             return await self.async_step_correct_reading(
-                {"reading": self.proposed_reading, "confirm_unusual": True}
+                {**self.proposed_reading, "confirm_unusual": True}
             )
         return self.async_show_form(
             step_id="confirm_correction",

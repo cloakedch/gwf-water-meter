@@ -23,7 +23,7 @@ A smartphone with a built-in magnetometer is enough for this first check. Open a
 | [Feather base](../hardware/stl/feather_base.stl) | Stand on the closed end. The print is 90 mm high. Use a 5–8 mm brim. |
 | [Feather tray](../hardware/stl/feather_tray.stl) and [lid](../hardware/stl/feather_lid.stl) | Print the tray flat and the lid on its outer face. The lid has four side tabs. |
 
-All STLs are in millimetres and already oriented. Start at 100% scale with PETG, a 0.4 mm nozzle, 0.20 mm layers and three walls. In the slicer, check supports under the strap guides, projecting walls and board supports. Clear support material from the blind latch pockets. Try each lid on its empty base first. For a different strap or printer tolerance, adjust the [OpenSCAD source](../hardware/enclosures.scad), select a part and render it before export.
+All STLs are in millimetres and already oriented. Start at 100% scale with PETG, a 0.4 mm nozzle, 0.20 mm layers and three walls. In the slicer, check supports under the strap guides, projecting walls and board supports. Clear support material from the blind latch pockets. Try each lid on its empty base first. For a different strap or printer tolerance, adjust the [OpenSCAD source](../hardware/enclosures.scad), select a part and render it before export. Both sensor bases and the full assembly accept straps 8–12.8 mm wide. The Feather base accepts 8–25 mm with the default strap position. The supplied STLs use 12.7 mm.
 
 ## Sensor
 

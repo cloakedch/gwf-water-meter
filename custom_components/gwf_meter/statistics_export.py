@@ -82,8 +82,8 @@ def matching(row, state, total):
     )
 
 
-async def write_batch(hass, batch):
-    """Only upsert differences, then verify both series before advancing the cursor."""
+async def sync_batch(hass, batch, *, repair=True):
+    """Return differing hours and optionally write and verify just those rows."""
     recorder = get_instance(hass)
     start, stop = batch[0][0], batch[-1][0] + HOUR
 
@@ -108,7 +108,7 @@ async def write_batch(hass, batch):
                     "state": state,
                 }
             )
-        if data:
+        if data and repair:
             async_add_external_statistics(
                 hass,
                 {
@@ -122,7 +122,7 @@ async def write_batch(hass, batch):
                 },
                 data,
             )
-    if changed:
+    if changed and repair:
         # A worker can already have dequeued the final import while its SQL
         # transaction is still open. Always put a barrier behind our imports.
         committed = hass.loop.create_future()
@@ -134,6 +134,7 @@ async def write_batch(hass, batch):
                 raise RuntimeError(
                     f"Recorder did not persist {key[0]} for UTC hour {key[1]}"
                 )
+    return {hour for _, hour in changed}
 
 
 def latest_consumption_hour(hass):

@@ -246,7 +246,7 @@ async def main(folder, restarting=False):
         assert len(before) == 12, before
         factor = 6000 / 200
         assert abs(meter.view["factor"] - factor) < 0.000001, meter.view
-        await anchor(start + H + 1000, 120.109)
+        await anchor(start + H + 1000, 120.099)
         after = await hour_data()
         assert len(after) == len(before) and before != after, (before, after)
         vals = {
@@ -258,7 +258,7 @@ async def main(folder, restarting=False):
             int(t * 1000): v for k, t, v, _ in after if k == "gwf_meter:water_cost"
         }
         assert (
-            abs(vals[start + H] - 0.06) < 1e-8
+            abs(vals[start + H] - 0.05) < 1e-8
             and abs(vals[start + 3 * H] - 0.200) < 1e-8
         ), vals
         assert abs(costs[start + 3 * H] - 0.64) < 1e-8, costs
@@ -271,8 +271,11 @@ async def main(folder, restarting=False):
             return_response=True,
         )
         assert len(history["points"]) == 8, history
-        hass.states.async_set(SOURCE, "a2345678:0:6200")
-        await hass.async_block_till_done()
+        # One packet must publish one coherent snapshot, after the rate calculation.
+        with patch.object(meter, "publish", wraps=meter.publish) as publish:
+            hass.states.async_set(SOURCE, "a2345678:0:6200")
+            await hass.async_block_till_done()
+            publish.assert_called_once()
         ids = [i for i in hass.states.async_entity_ids() if "gwf" in i]
         number = next(i for i in ids if i.endswith("_enter_meter_reading"))
         price = next(i for i in ids if i.endswith("_water_tariff"))
@@ -327,6 +330,7 @@ async def main(folder, restarting=False):
         t = gwf.now_ms()
         for minute in range(17):
             meter.flow.observe(t - (16 - minute) * 60_000, "test", minute * 30)
+        meter.episode = (t - 16 * 60_000, t)
         meter.update_flow(t)
         assert meter.flow_rate > 0 and meter.sustained is False
         alarm = await menu("continuous_use_alarm")
@@ -337,12 +341,30 @@ async def main(folder, restarting=False):
         await options.async_configure(alarm["flow_id"], {"alarm_enabled": True, "alarm_duration_minutes": 20})
         await hass.async_block_till_done()
         assert meter.sustained is False
+        meter.episode = (None, None)
         meter.flow = original_flow
         await check_reading_reminders(hass, entry, menu)
 
         report = await menu("energy_check")
         assert report["step_id"] == "energy_check" and "gwf_meter:water_consumption" not in report["description_placeholders"]["report"], report
         options.async_abort(report["flow_id"])
+        # Simulate a Recorder restore retaining both rows but with an old numeric total.
+        from sqlalchemy import text
+        def alter_cost():
+            with get_instance(hass).engine.begin() as db:
+                cursor = db.execute(text(
+                    "UPDATE statistics SET sum=sum+1 WHERE start_ts=:hour AND metadata_id IN "
+                    "(SELECT id FROM statistics_meta WHERE statistic_id='gwf_meter:water_cost')"
+                ), {"hour": start / 1000})
+                assert cursor.rowcount == 1
+        await get_instance(hass).async_add_executor_job(alter_cost)
+        expected = {"different_hours": 1, "ranges_utc_ms": [[start, start + H]]}
+        report = await menu("statistics_review")
+        assert report["description_placeholders"]["count"] == "1"
+        assert await call("gwf_meter", "review_statistics", {}, blocking=True, return_response=True) == expected
+        repaired = await options.async_configure(report["flow_id"], {"repair": True})
+        assert repaired["reason"] == "statistics_repaired" and repaired["description_placeholders"]["count"] == "1"
+        assert (await meter.review_statistics())["different_hours"] == 0
         messages = []
         async def phone(call):
             messages.append(call.data)
@@ -399,6 +421,11 @@ async def main(folder, restarting=False):
         assert result["reason"] == "reconfigure_successful"
         await hass.async_block_till_done()
         assert entry.runtime_data.source == new_source and entry.runtime_data.view["readings"] == 4
+        hass.states.async_set(new_source, "cc345678:100000:40000")
+        await hass.async_block_till_done()
+        assert entry.runtime_data.view["pulses"] == 6200
+        # Restore the original source state after its synthetic entity rename.
+        hass.states.async_set(SOURCE, "a2345678:0:6200")
         form = await hass.config_entries.flow.async_init(
             "gwf_meter", context={"source": "reconfigure", "entry_id": entry.entry_id}
         )

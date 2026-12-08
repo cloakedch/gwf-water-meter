@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 
 HOUR = 3_600_000
 START_FACTOR = 31.4
+MIN_CALIBRATION_PULSES = 50
 DEFAULT_PRICE = 3.20
 MAX_PRICE = 1000.0
 PACKET = re.compile(r"([0-9a-f]{8}):(\d{1,19}):(\d{1,19})")
@@ -29,24 +30,39 @@ def reading_reminder_dates(anchor: date, today: date, interval: int):
 
 
 class Curve:
-    def __init__(self, anchors):
+    def __init__(self, anchors, approvals=()):
         self.anchors = anchors
         self.times = [a[0] for a in anchors]
         self.factor = START_FACTOR
         self.unallocated = [0.0]
         self.reference_pulses = 0
         self.reference_litres = 0.0
-        for (_, pa, va), (_, pb, vb) in itertools.pairwise(anchors):
+        self.intervals = {}
+        for left, right in itertools.pairwise(anchors):
+            ta, pa, va = left
+            tb, pb, vb = right
             volume = vb - va
             pulses = pb - pa
             self.unallocated.append(
                 self.unallocated[-1] + (volume if pulses == 0 else 0)
             )
-            if pulses > 0 and volume > 0:
+            litres = volume * 1000
+            if pulses == 0 or litres <= 0:
+                status = "no_reference"
+            elif (ta, va, tb, vb) in approvals:
+                status = "approved"
+            elif (
+                pulses < MIN_CALIBRATION_PULSES
+                or not 0.5 <= pulses / litres / self.factor <= 2
+            ):
+                status = "withheld"
+            else:
+                status = "accepted"
+            self.intervals[tb] = (status, pulses, round(litres, 6))
+            if status in ("accepted", "approved"):
                 self.reference_pulses += pulses
-                self.reference_litres += volume * 1000
-        if self.reference_litres:
-            self.factor = self.reference_pulses / self.reference_litres
+                self.reference_litres += litres
+                self.factor = self.reference_pulses / self.reference_litres
 
     def calibration(self, pulses):
         if not self.anchors:
@@ -81,43 +97,40 @@ def deviation(estimate, reference, actual):
         return None, None
     difference = (estimate - actual) * 1000
     litres = (actual - reference) * 1000
-    return round(difference, 3), round(
-        100 * difference / litres, 3
-    ) if litres > 0 else None
+    return round(difference, 3), (
+        round(100 * difference / litres, 3) if litres > 0 else None
+    )
 
 
 class Flow:
-    """Use only increments observed within one uninterrupted Feather session."""
+    """Estimate the live rate from one minute observed in one reader session."""
 
     WINDOW = 60_000
 
     def __init__(self):
         self.samples = deque()
         self.session = self.start = self.previous = None
-        self.first_flow = self.last_flow = None
 
     def observe(self, t, session, pulses):
         if session is None or session != self.session:
             self.samples.clear()
-            self.first_flow = self.last_flow = None
             self.session, self.start, self.previous = session, t, pulses
             return
         delta = pulses - self.previous
         self.previous = pulses
         if delta > 0:
-            if self.last_flow is None or t - self.last_flow > self.WINDOW:
-                self.first_flow = t
-            self.last_flow = t
             self.samples.append((t, delta))
 
-    def values(self, t, factor, alert_after=2 * HOUR):
+    def rate(self, t, factor):
         while self.samples and self.samples[0][0] <= t - self.WINDOW:
             self.samples.popleft()
         if self.session is None or t - self.start < self.WINDOW:
-            return None, None
-        active = self.last_flow is not None and t - self.last_flow <= self.WINDOW
-        sustained = bool(active and self.last_flow - self.first_flow >= alert_after)
-        return round(sum(n for _, n in self.samples) / factor, 3), sustained
+            return None
+        return round(sum(n for _, n in self.samples) / factor, 3)
+
+
+def continuous_use(t, first, last, duration):
+    return last is not None and t - last <= Flow.WINDOW and last - first >= duration
 
 
 class UnusualReading(ValueError):
@@ -143,6 +156,12 @@ class Archive:
                   t INTEGER PRIMARY KEY, p INTEGER NOT NULL, v REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS reading_estimates (
                   t INTEGER PRIMARY KEY, estimate REAL, reference REAL);
+                CREATE TABLE IF NOT EXISTS calibration_approvals (
+                  end INTEGER PRIMARY KEY, end_value REAL NOT NULL,
+                  start INTEGER NOT NULL, start_value REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS reader_state (
+                  id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL,
+                  first_flow INTEGER, last_flow INTEGER);
                 CREATE TABLE IF NOT EXISTS heartbeat (
                   id INTEGER PRIMARY KEY CHECK (id=1), t INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS export_progress (
@@ -266,7 +285,14 @@ class Archive:
     @staticmethod
     def curve(db):
         # readings.p is the durable total assembled across reader sessions by ingest().
-        return Curve(db.execute("SELECT t,p,v FROM readings ORDER BY t").fetchall())
+        approvals = set(
+            db.execute(
+                "SELECT start,start_value,end,end_value FROM calibration_approvals"
+            )
+        )
+        return Curve(
+            db.execute("SELECT t,p,v FROM readings ORDER BY t").fetchall(), approvals
+        )
 
     @staticmethod
     def last(db, t):
@@ -274,15 +300,20 @@ class Archive:
             "SELECT * FROM points WHERE t<=? ORDER BY t DESC LIMIT 1", (t,)
         ).fetchone()
 
-    def ingest(self, t, packet):
+    def ingest(self, t, packet, generation="initial"):
         # Calls are serialised by the integration; duplicate deliveries do not add water.
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            saved = db.execute(
+                "SELECT generation,first_flow,last_flow FROM reader_state WHERE id=1"
+            ).fetchone()
+            prior, first, last = saved or ("initial", None, None)
             old = self.last(db, 2**63 - 1)
             if old and t < old[0]:
-                return
+                return first, last
             if packet is None:
                 if not old or not old[5]:
-                    return
+                    return first, last
                 row = (*old[1:5], 0)
             else:
                 match = PACKET.fullmatch(packet)
@@ -293,6 +324,8 @@ class Archive:
                     raise ValueError("Pulse count out of range.")
                 if old is None:
                     p = base + n
+                elif prior != generation:
+                    p = old[1]
                 elif boot == old[2]:
                     if base != old[3] or n < old[4]:
                         raise ValueError(
@@ -302,14 +335,34 @@ class Archive:
                 else:
                     # Already reported pulses survive a flash checkpoint rollback.
                     p = old[1] + max(0, base - (old[3] + old[4])) + n
+                if prior != generation:
+                    first = last = None
+                elif old and p > old[1]:
+                    recent = last is not None and t - last <= Flow.WINDOW
+                    if recent or (old[5] and boot == old[2]):
+                        first, last = first if recent else t, t
+                if saved != (generation, first, last):
+                    db.execute(
+                        "INSERT OR REPLACE INTO reader_state VALUES(1,?,?,?)",
+                        (generation, first, last),
+                    )
                 row = (p, boot, base, n, 1)
             if not old or old[1:] != row:
                 db.execute(
                     "INSERT OR REPLACE INTO points VALUES(?,?,?,?,?,?)", (t, *row)
                 )
 
+            return first, last
+
     def record(
-        self, t, value, now, replace=False, expected=None, confirm_unusual=False
+        self,
+        t,
+        value,
+        now,
+        replace=False,
+        expected=None,
+        confirm_unusual=False,
+        use_for_calibration=False,
     ):
         if not math.isfinite(value) or value < 0 or t > now:
             raise ValueError("invalid_reading")
@@ -321,9 +374,8 @@ class Archive:
             existing = db.execute("SELECT v FROM readings WHERE t=?", (t,)).fetchone()
             if expected is not None and (not existing or existing[0] != expected):
                 raise ValueError("reading_changed")
-            if existing and existing[0] == value:
-                return
-            if existing and not replace:
+            identical = existing and existing[0] == value
+            if existing and not identical and not replace:
                 raise ValueError("reading_exists")
             prev = db.execute(
                 "SELECT v,t,p FROM readings WHERE t<? ORDER BY t DESC LIMIT 1", (t,)
@@ -334,7 +386,7 @@ class Archive:
             if (prev and value < prev[0]) or (nxt and value > nxt[0]):
                 raise ValueError("reading_order")
             curve = self.curve(db)
-            if prev and not confirm_unusual:
+            if prev and not confirm_unusual and not identical:
                 actual = (value - prev[0]) * 1000
                 estimated = (point[1] - prev[2]) / curve.factor
                 if abs(actual - estimated) > max(100, 0.5 * estimated):
@@ -349,6 +401,28 @@ class Archive:
                 "INSERT OR REPLACE INTO readings VALUES(?,?,?)", (t, point[1], value)
             )
 
+            if not identical:
+                # Editing or splitting either endpoint invalidates its explicit approval.
+                db.execute(
+                    "DELETE FROM calibration_approvals WHERE end=? OR start=? OR (start<? AND end>?)",
+                    (t, t, t, t),
+                )
+            if use_for_calibration and prev and point[1] > prev[2] and value > prev[0]:
+                db.execute(
+                    "INSERT OR REPLACE INTO calibration_approvals VALUES(?,?,?,?)",
+                    (t, value, prev[1], prev[0]),
+                )
+            updated = self.curve(db)
+            result = (
+                curve.factor,
+                updated.factor,
+                *updated.intervals.get(t, ("baseline", 0, 0)),
+            )
+            if identical and (
+                not use_for_calibration or updated.intervals == curve.intervals
+            ):
+                return result
+
             # Reconciliation affects the adjacent intervals. A tariff boundary in
             # those intervals can change cumulative cost for all later hours.
             start = prev[1] if prev else t
@@ -362,9 +436,10 @@ class Archive:
                     stop = (nxt[1] // HOUR + 1) * HOUR
             self.invalidate(db, start, stop)
             if stop is not None and not math.isclose(
-                curve.factor, self.curve(db).factor, rel_tol=1e-14
+                curve.factor, updated.factor, rel_tol=1e-14
             ):
                 self.invalidate(db, curve.times[-1])
+            return result
 
     def journal(self, before=None, limit=25):
         with closing(self.connect()) as db:

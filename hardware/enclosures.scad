@@ -2,7 +2,7 @@
 // GWF MTK3coder MP: two removable external mounts.
 // Units: mm. Individual parts sit at Z=0 in print orientation.
 part = "assembly"; // [assembly,sensor_base,sensor_base_2mm,sensor_lid,feather_base,feather_lid,feather_tray]
-strap_width = 12.7;  // Nominal strap width
+strap_width = 12.7;  // Sensor bases and assembly: 8–12.8 mm; Feather base: 8–25 mm at the default axis
 strap_thickness = 2.0;  // One strap layer; keep the buckle outside the guides
 feather_strap_axis = 22; // Distance from cable end; 68 mm protrude on the other side
 lid_clearance = 0.25; // Clearance per side
@@ -38,7 +38,7 @@ module block(x,y,z,length_mm,width_mm,h) {
 module strap_guides(length_mm,width_mm,axis) {
     slot_length = strap_width + 1.4;
     guide_length = slot_length + 3.0;
-    assert(axis >= guide_length/2 && axis <= length_mm-guide_length/2, "Strap guides too close to the end");
+    assert(axis + 0.000001 >= guide_length/2 && axis <= length_mm-guide_length/2 + 0.000001, "Strap guides too close to the end");
     for (upper=[false,true]) {
         a = upper ? width_mm : 0;
         sy = upper ? width_mm+1.4 : -1.4-strap_slot_width;
@@ -120,6 +120,7 @@ module sensor_ring_contact(reserve) {
     }
 }
 module sensor_shell_blank(reserve=0) {
+    assert(strap_width <= 12.8, "Sensor bases support straps from 8 to 12.8 mm");
     // Continuous rear wall under the board supports.
     // Extra material follows the ring and keeps the PCB cavity clear.
 

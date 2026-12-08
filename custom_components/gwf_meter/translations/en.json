@@ -34,7 +34,8 @@
           "continuous_use_alarm": "Continuous water use alarm",
           "reading_reminder": "Meter reading reminder",
           "energy_check": "Check Energy dashboard",
-          "mobile_alerts": "Phone notifications"
+          "mobile_alerts": "Phone notifications",
+          "statistics_review": "Compare Energy statistics with archive"
         }
       },
       "journal": {
@@ -48,7 +49,8 @@
         "title": "Correct a reading",
         "description": "{info}\n\nSaving recalculates the affected water and cost statistics.",
         "data": {
-          "reading": "Mechanical reading in m³"
+          "reading": "Mechanical reading in m³",
+          "use_for_calibration": "Use this interval for calibration, even if flagged"
         }
       },
       "tariff": {
@@ -61,7 +63,7 @@
       },
       "continuous_use_alarm": {
         "title": "Continuous water use alarm",
-        "description": "The alarm reports sustained water use. A gap of more than one minute between pulses resets the timer.",
+        "description": "The timer survives restarts and reconnects when pulse observations are at most one minute apart. A longer gap ends the episode.",
         "data": {
           "alarm_enabled": "Enable alarm",
           "alarm_duration_minutes": "Duration in minutes"
@@ -93,6 +95,13 @@
         "data": {
           "confirm": "I checked the dial. Save this reading."
         }
+      },
+      "statistics_review": {
+        "title": "Compare Energy statistics with archive",
+        "description": "Hours differing from the archive: {count}. The first ten time ranges are shown in local time; the end is exclusive.\n\n{ranges}",
+        "data": {
+          "repair": "Repair and verify differing hours"
+        }
       }
     },
     "error": {
@@ -108,7 +117,8 @@
       "invalid_reading_interval": "Enter a whole number from 1 to 3650 days."
     },
     "abort": {
-      "empty_journal": "No readings have been saved yet."
+      "empty_journal": "No readings have been saved yet.",
+      "statistics_repaired": "Repaired and verified {count} differing hours."
     }
   },
   "services": {
@@ -131,6 +141,10 @@
         "confirm_unusual": {
           "name": "Confirm unusual reading",
           "description": "Save an unusually large difference after checking the physical dial."
+        },
+        "use_for_calibration": {
+          "name": "Use this interval for calibration, even if flagged",
+          "description": "Approve the measured interval ending at this reading. Both pulse and volume increments must be positive."
         }
       }
     },
@@ -153,6 +167,16 @@
         "readings_only": {
           "name": "Only manual readings",
           "description": "Only manual readings."
+        }
+      }
+    },
+    "review_statistics": {
+      "name": "Compare Energy statistics with archive",
+      "description": "Compare hourly consumption and cost. Returns differing hours and UTC ranges.",
+      "fields": {
+        "repair": {
+          "name": "Repair and verify differing hours",
+          "description": "Enable to write corrected values. The default only compares."
         }
       }
     }
@@ -293,13 +317,29 @@
       "title": "Take another water meter reading",
       "description": "At least 100 litres have been estimated since the reference reading. Read the mechanical dial with the water off and save the reading."
     },
-    "calibration_complete": {
-      "title": "Water meter calibrated",
-      "description": "Measured difference: {litres} L. Recorded pulses: {pulses}. Calibration factor: {factor} pulses/L."
-    },
     "reading_reminder": {
       "title": "Read the water meter",
       "description": "Your {days}-day reading interval is due. With the water off, read the mechanical dial, enter the value in Enter meter reading and press Save reading."
+    },
+    "reading_baseline": {
+      "title": "Meter reading saved",
+      "description": "Calibration factor: {old} → {new} pulses/L. Interval: {pulses} pulses for {litres} L. This is the first reference. A second reading is needed."
+    },
+    "reading_accepted": {
+      "title": "Meter reading saved",
+      "description": "Calibration factor: {old} → {new} pulses/L. Interval: {pulses} pulses for {litres} L. This interval is included in the calibration."
+    },
+    "reading_approved": {
+      "title": "Meter reading saved",
+      "description": "Calibration factor: {old} → {new} pulses/L. Interval: {pulses} pulses for {litres} L. This interval was explicitly approved for calibration."
+    },
+    "reading_no_reference": {
+      "title": "Meter reading saved",
+      "description": "Calibration factor: {old} → {new} pulses/L. Interval: {pulses} pulses for {litres} L. The pulse count or measured volume did not increase. This interval provides no calibration reference."
+    },
+    "reading_withheld": {
+      "title": "Meter reading saved",
+      "description": "Calibration factor: {old} → {new} pulses/L. Interval: {pulses} pulses for {litres} L. This interval has fewer than 50 pulses or its factor lies outside half to twice the preceding factor. The dial reading is saved. To include the interval, review its ending reading in the journal and explicitly approve calibration."
     }
   }
 }

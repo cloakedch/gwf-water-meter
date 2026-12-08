@@ -34,7 +34,8 @@
           "continuous_use_alarm": "Alarm bei Dauerverbrauch",
           "reading_reminder": "Ableseerinnerung",
           "energy_check": "Energie-Dashboard prüfen",
-          "mobile_alerts": "Handy-Benachrichtigungen"
+          "mobile_alerts": "Handy-Benachrichtigungen",
+          "statistics_review": "Energiestatistik mit Archiv vergleichen"
         }
       },
       "journal": {
@@ -48,7 +49,8 @@
         "title": "Ablesung korrigieren",
         "description": "{info}\n\nSpeichern berechnet die betroffenen historischen Mengen und Kosten neu.",
         "data": {
-          "reading": "Mechanischer Stand in m³"
+          "reading": "Mechanischer Stand in m³",
+          "use_for_calibration": "Dieses Intervall trotz auffälliger Werte zur Kalibrierung verwenden"
         }
       },
       "tariff": {
@@ -61,7 +63,7 @@
       },
       "continuous_use_alarm": {
         "title": "Alarm bei Dauerverbrauch",
-        "description": "Der Alarm meldet anhaltenden Wasserverbrauch. Eine Impulspause von mehr als einer Minute startet die Zeitmessung neu.",
+        "description": "Bei Neustarts und kurzen Verbindungsunterbrüchen läuft der Timer weiter, wenn höchstens eine Minute zwischen beobachteten Impulsen liegt. Eine längere Lücke beendet den Dauerbezug.",
         "data": {
           "alarm_enabled": "Alarm aktiv",
           "alarm_duration_minutes": "Dauer in Minuten"
@@ -93,6 +95,13 @@
         "data": {
           "confirm": "Ich habe den Zähler geprüft. Diese Ablesung speichern."
         }
+      },
+      "statistics_review": {
+        "title": "Energiestatistik mit Archiv vergleichen",
+        "description": "Stunden mit Abweichungen zum Archiv: {count}. Die ersten zehn Zeiträume erscheinen in Ortszeit. Das Ende ist jeweils exklusiv.\n\n{ranges}",
+        "data": {
+          "repair": "Abweichende Stunden korrigieren und prüfen"
+        }
       }
     },
     "error": {
@@ -108,7 +117,8 @@
       "invalid_reading_interval": "Gib eine ganze Anzahl von 1 bis 3650 Tagen ein."
     },
     "abort": {
-      "empty_journal": "Es gibt noch keine gespeicherte Ablesung."
+      "empty_journal": "Es gibt noch keine gespeicherte Ablesung.",
+      "statistics_repaired": "{count} abweichende Stunden korrigiert und geprüft."
     }
   },
   "services": {
@@ -131,6 +141,10 @@
         "confirm_unusual": {
           "name": "Ungewöhnliche Ablesung bestätigen",
           "description": "Eine ungewöhnlich grosse Abweichung nach Prüfung des mechanischen Zählers speichern."
+        },
+        "use_for_calibration": {
+          "name": "Dieses Intervall trotz auffälliger Werte zur Kalibrierung verwenden",
+          "description": "Bestätigt das Messintervall bis zu dieser Ablesung. Impulszahl und Volumen müssen beide zugenommen haben."
         }
       }
     },
@@ -153,6 +167,16 @@
         "readings_only": {
           "name": "Nur manuell gespeicherte Ablesungen anzeigen",
           "description": "Nur manuell gespeicherte Ablesungen anzeigen."
+        }
+      }
+    },
+    "review_statistics": {
+      "name": "Energiestatistik mit Archiv vergleichen",
+      "description": "Vergleicht stündlichen Verbrauch und Kosten. Liefert die Anzahl abweichender Stunden und UTC-Zeiträume.",
+      "fields": {
+        "repair": {
+          "name": "Abweichende Stunden korrigieren und prüfen",
+          "description": "Aktivieren, um korrigierte Werte zu schreiben. Standardmässig werden die Werte nur verglichen."
         }
       }
     }
@@ -293,13 +317,29 @@
       "title": "Wasserzähler erneut ablesen",
       "description": "Seit der Referenzablesung wurden mindestens 100 Liter geschätzt. Lies den mechanischen Zähler bei stillstehendem Wasser ab und speichere den Stand."
     },
-    "calibration_complete": {
-      "title": "Wasserzähler kalibriert",
-      "description": "Abgelesene Differenz: {litres} L. Gezählte Impulse: {pulses}. Kalibrierfaktor: {factor} Impulse/L."
-    },
     "reading_reminder": {
       "title": "Wasserzähler ablesen",
       "description": "Dein Ableseintervall von {days} Tagen ist erreicht. Lies den mechanischen Zähler bei stillstehendem Wasser ab, gib den Stand unter „Ablesung eingeben“ ein und drücke „Ablesung speichern“."
+    },
+    "reading_baseline": {
+      "title": "Zählerstand gespeichert",
+      "description": "Kalibrierfaktor: {old} → {new} Impulse/L. Intervall: {pulses} Impulse für {litres} L. Dies ist die erste Referenz. Für die Kalibrierung braucht es eine zweite Ablesung."
+    },
+    "reading_accepted": {
+      "title": "Zählerstand gespeichert",
+      "description": "Kalibrierfaktor: {old} → {new} Impulse/L. Intervall: {pulses} Impulse für {litres} L. Dieses Intervall zählt für die Kalibrierung."
+    },
+    "reading_approved": {
+      "title": "Zählerstand gespeichert",
+      "description": "Kalibrierfaktor: {old} → {new} Impulse/L. Intervall: {pulses} Impulse für {litres} L. Dieses Intervall wurde ausdrücklich für die Kalibrierung bestätigt."
+    },
+    "reading_no_reference": {
+      "title": "Zählerstand gespeichert",
+      "description": "Kalibrierfaktor: {old} → {new} Impulse/L. Intervall: {pulses} Impulse für {litres} L. Impulszahl oder gemessenes Volumen haben nicht zugenommen. Dieses Intervall liefert keine Kalibrierreferenz."
+    },
+    "reading_withheld": {
+      "title": "Zählerstand gespeichert",
+      "description": "Kalibrierfaktor: {old} → {new} Impulse/L. Intervall: {pulses} Impulse für {litres} L. Dieses Intervall hat weniger als 50 Impulse oder sein Faktor liegt ausserhalb des halben bis doppelten bisherigen Faktors. Die Ablesung ist gespeichert. Prüfe bei Bedarf die Ablesung am Intervallende im Journal und bestätige dort die Verwendung zur Kalibrierung."
     }
   }
 }

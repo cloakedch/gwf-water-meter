@@ -19,6 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: python -m unittest discover -s tests -v
+  enclosures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update -qq && sudo apt-get install -y openscad
+      - run: bash tests/enclosure_limits.sh
   home-assistant:
     runs-on: ubuntu-latest
     container: ghcr.io/home-assistant/home-assistant:2026.12.0

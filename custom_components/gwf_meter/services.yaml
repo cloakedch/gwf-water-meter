@@ -18,6 +18,15 @@ save_reading:
     confirm_unusual:
       selector:
         boolean: null
+    use_for_calibration:
+      selector:
+        boolean: null
+review_statistics:
+  fields:
+    repair:
+      default: false
+      selector:
+        boolean: null
 get_history:
   fields:
     start:

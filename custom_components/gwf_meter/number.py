@@ -1,7 +1,5 @@
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from . import SIGNAL
 from .entity import MeterEntity
 from .model import MAX_PRICE
 
@@ -21,7 +19,7 @@ class Input(MeterEntity, NumberEntity):
         if value != self.meter.draft:
             self.meter.reading_confirmation = None
         self.meter.draft = value
-        async_dispatcher_send(self.hass, SIGNAL)
+        self.meter.publish()
 
 
 class WaterPrice(MeterEntity, NumberEntity):
