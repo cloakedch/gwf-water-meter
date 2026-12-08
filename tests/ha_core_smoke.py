@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import subprocess
 import sys
@@ -11,8 +10,6 @@ from unittest.mock import patch
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import get_instance
-from homeassistant.components.recorder.models import StatisticMeanType
-from homeassistant.components.recorder.statistics import async_add_external_statistics
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import async_initialize_recorder
@@ -20,32 +17,6 @@ from homeassistant.setup import async_setup_component
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "sensor.feather_pulse_data"
-
-LEGACY_STATS = {
-    "gwf_meter:wasser": ("gwf_meter:water_consumption", "m³", "volume", 2.5),
-    "gwf_meter:wasserkosten": ("gwf_meter:water_cost", "CHF", None, 8.0),
-}
-
-
-async def legacy_rows(hass):
-    """Return the metadata IDs and values of rows predating the test archive."""
-    from sqlalchemy import text
-
-    def read():
-        with get_instance(hass).engine.connect() as connection:
-            return {
-                row[0]: tuple(row[1:])
-                for row in connection.execute(
-                    text(
-                        "SELECT m.statistic_id, m.id, s.id, s.start_ts, s.state, s.sum "
-                        "FROM statistics_meta m JOIN statistics s ON s.metadata_id = m.id "
-                        "WHERE m.source = 'gwf_meter' AND s.start_ts = 1577836800"
-                    )
-                )
-            }
-
-    return await get_instance(hass).async_add_executor_job(read)
-
 
 async def check_reading_reminders(hass, entry, menu):
     from homeassistant.components import persistent_notification
@@ -133,7 +104,6 @@ async def main(folder, restarting=False):
                 "continuous_use", "save_reading", "calibration_status",
             }
             assert (cfg / "gwf_water.sqlite3").exists()
-            assert not (cfg / "gwf_wasser.sqlite3").exists()
             assert hass.states.get("sensor.custom_water_meter_reading") is not None
             assert entry.runtime_data.view["readings"] == 4
             assert entry.options["reading_interval_days"] == 30
@@ -156,42 +126,19 @@ async def main(folder, restarting=False):
     hass.config.language = "de"
     await hass.async_start()
     try:
-        for old, (_, unit, unit_class, value) in LEGACY_STATS.items():
-            async_add_external_statistics(
-                hass,
-                {
-                    "statistic_id": old,
-                    "source": "gwf_meter",
-                    "name": old,
-                    "unit_of_measurement": unit,
-                    "unit_class": unit_class,
-                    "has_sum": True,
-                    "mean_type": StatisticMeanType.NONE,
-                },
-                [
-                    {
-                        "start": datetime(2020, 1, 1, tzinfo=UTC),
-                        "sum": value,
-                        "state": value,
-                    }
-                ],
-            )
-        await get_instance(hass).async_block_till_done()
-        old_rows = await legacy_rows(hass)
-        assert old_rows.keys() == LEGACY_STATS.keys()
         energy = await async_get_manager(hass)
         water = {
             "type": "water",
             "name": "Main",
-            "stat_energy_from": "gwf_meter:wasser",
-            "stat_cost": "gwf_meter:wasserkosten",
+            "stat_energy_from": "gwf_meter:water_consumption",
+            "stat_cost": "gwf_meter:water_cost",
             "stat_rate": "sensor.flow",
             "number_energy_price": None,
             "entity_energy_price": None,
         }
         washer = {
             "stat_consumption": "sensor.washer",
-            "included_in_stat": "gwf_meter:wasser",
+            "included_in_stat": "gwf_meter:water_consumption",
         }
         await energy.async_update(
             {"energy_sources": [water], "device_consumption_water": [washer]}
@@ -211,19 +158,6 @@ async def main(folder, restarting=False):
         await hass.async_block_till_done()
         entry = result["result"]
         assert entry.state.value == "loaded", entry
-        assert await legacy_rows(hass) == {
-            LEGACY_STATS[old][0]: values for old, values in old_rows.items()
-        }
-        assert energy.data["energy_sources"] == [
-            {
-                **water,
-                "stat_energy_from": "gwf_meter:water_consumption",
-                "stat_cost": "gwf_meter:water_cost",
-            }
-        ]
-        assert energy.data["device_consumption_water"] == [
-            {**washer, "included_in_stat": "gwf_meter:water_consumption"}
-        ]
         registry = er.async_get(hass)
         entries = er.async_entries_for_config_entry(registry, entry.entry_id)
         assert {entity.entity_id for entity in entries} == {
@@ -489,34 +423,6 @@ async def main(folder, restarting=False):
         await hass.async_stop()
 
 
-def stage_v1_upgrade(folder):
-    """Recreate the v1 registry and archive layout before the cold restart."""
-    cfg = Path(folder)
-    (cfg / "gwf_water.sqlite3").rename(cfg / "gwf_wasser.sqlite3")
-    store = cfg / ".storage/core.config_entries"
-    entries = json.loads(store.read_text())
-    entry, = (e for e in entries["data"]["entries"] if e["domain"] == "gwf_meter")
-    entry["version"] = 1
-    store.write_text(json.dumps(entries))
-    store = cfg / ".storage/core.entity_registry"
-    registry = json.loads(store.read_text())
-    old = {
-        "meter_reading": "volume", "calibration_factor": "factor", "water_flow": "durchfluss",
-        "reading_deviation": "vorschau", "reading_deviation_percent": "vorschau_prozent",
-        "enter_meter_reading": "eingabe", "water_tariff": "wassertarif",
-        "continuous_use": "dauerverbrauch", "save_reading": "speichern",
-    }
-    registry["data"]["entities"] = [
-        item for item in registry["data"]["entities"]
-        if item["platform"] != "gwf_meter" or item["translation_key"] != "calibration_status"
-    ]
-    for item in registry["data"]["entities"]:
-        if item["platform"] == "gwf_meter":
-            prefix = entry["entry_id"] + "_"
-            item["unique_id"] = prefix + old[item["unique_id"].removeprefix(prefix)]
-    store.write_text(json.dumps(registry))
-
-
 logging.basicConfig(level=logging.WARNING)
 if __name__ == "__main__":
     if len(sys.argv) > 1:
@@ -524,5 +430,4 @@ if __name__ == "__main__":
     else:
         with tempfile.TemporaryDirectory() as folder:
             asyncio.run(main(folder))
-            stage_v1_upgrade(folder)
             subprocess.run([sys.executable, __file__, folder], check=True, timeout=60)

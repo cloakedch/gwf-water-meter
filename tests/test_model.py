@@ -78,7 +78,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertAlmostEqual(self.store.snapshot(5)["reference_litres"], 300)
         self.assertAlmostEqual(self.store.snapshot(5)["factor"], 9280 / 300)
 
-    def test_calibration_across_restarts_and_archive_upgrade(self):
+    def test_calibration_across_restarts(self):
         self.frame(0, 0)
         self.anchor(0, 100)
         self.frame(HOUR, 4000)
@@ -94,22 +94,15 @@ class ArchiveTest(unittest.TestCase):
         end = 4 * HOUR
         _, a, b, revision, dirty = self.store.export_batch(end)
         self.store.acknowledge_export(a, b, revision, dirty)
-        # A pre-1.6.2 archive has already exported estimates using the old factor.
-        with self.store.connect() as db:
-            db.execute("PRAGMA user_version=0")
         self.store.init()
         view = self.store.snapshot(end)
         self.assertEqual(view["calibration_status"], "calibrated")
         self.assertEqual(view["reference_pulses"], 6000)
         self.assertAlmostEqual(view["factor"], 40)
         self.assertAlmostEqual(view["volume"], 100.20)
-        _, a, b, revision, dirty = self.store.export_batch(end)
-        self.assertEqual((a, b, dirty), (2 * HOUR, end, True))
-        last = self.store.hours(a, b)[-1]
+        last = self.store.hours(2 * HOUR, end)[-1]
         self.assertAlmostEqual(last[2], 0.20)
         self.assertAlmostEqual(last[3], 0.64)
-        self.store.acknowledge_export(a, b, revision, dirty)
-        self.store.init()
         self.assertIsNone(self.store.export_batch(end))
 
     def test_export_progress_survives_restart_and_concurrent_edit(self):
@@ -199,11 +192,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(self.store.snapshot(HOUR + 10)["price"], 4.0)
         self.assertEqual(self.store.snapshot(HOUR + 12)["price"], 0)
 
-    def test_price_before_first_reading_and_archive_upgrade(self):
-        import sqlite3
-
-        with sqlite3.connect(self.store.path) as db:
-            db.execute("DROP TABLE water_prices")
+    def test_price_before_first_reading(self):
         self.frame(10, 849)
         self.anchor(10, 120.64)
         self.store.init()
@@ -253,7 +242,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(h[0][2], 0)
         self.assertEqual(h[1][2], 0.200)
 
-    def test_journal_keeps_original_estimate_and_handles_legacy(self):
+    def test_journal_keeps_original_estimate(self):
         from model import deviation
 
         self.frame(10, 0)
@@ -270,11 +259,6 @@ class ArchiveTest(unittest.TestCase):
             self.store.record(20, 100.020, 21, True, 100.020)
         self.assertIsNone(self.store.journal(20)[0]["percent"])
         self.assertEqual(deviation(1.0, 1.0, 1.0), (0.0, None))
-        with self.store.connect() as db:
-            db.execute("DROP TABLE reading_estimates")
-        self.store.init()
-        self.assertIsNone(self.store.journal()[0]["estimate"])
-        self.assertEqual(self.store.snapshot(21)["readings"], 2)
 
     def test_explicit_future_tariff_survives_backdated_edit(self):
         self.frame(1, 0)

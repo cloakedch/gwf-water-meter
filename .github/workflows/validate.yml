@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: python -m unittest discover -s tests -v
-  home-assistant-upgrade:
+  home-assistant:
     runs-on: ubuntu-latest
     container: ghcr.io/home-assistant/home-assistant:2026.12.0
     steps:

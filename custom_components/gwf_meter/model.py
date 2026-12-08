@@ -8,7 +8,6 @@ from bisect import bisect_right
 from collections import deque
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 
 HOUR = 3_600_000
 START_FACTOR = 31.4
@@ -134,22 +133,6 @@ class Archive:
     def connect(self):
         return sqlite3.connect(self.path, timeout=30)
 
-    def migrate_from(self, legacy_path):
-        """Move a closed legacy archive and keep any committed WAL transactions."""
-        legacy = Path(legacy_path)
-        if not legacy.exists():
-            return
-        target = Path(self.path)
-        if target.exists():
-            raise RuntimeError(
-                f"Both {legacy.name} and {target.name} exist. Check the archives before continuing."
-            )
-        with closing(sqlite3.connect(legacy, timeout=30)) as db:
-            # Switching to a rollback journal checkpoints the WAL before moving the file.
-            if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
-                raise RuntimeError("The legacy archive is in use.")
-        legacy.rename(target)
-
     def init(self):
         with closing(self.connect()) as db, db:
             db.executescript("""
@@ -170,15 +153,6 @@ class Archive:
                 CREATE TABLE IF NOT EXISTS water_prices (
                   since INTEGER PRIMARY KEY, price REAL NOT NULL CHECK (price >= 0));
             """)
-
-            db.execute("BEGIN IMMEDIATE")
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
-                # Between manual readings, hourly volumes are already reconciled.
-                # Only estimates from the final reading onward can use a new factor.
-                (latest,) = db.execute("SELECT MAX(t) FROM readings").fetchone()
-                if latest is not None:
-                    self.invalidate(db, latest)
-                db.execute("PRAGMA user_version=1")
 
     @staticmethod
     def invalidate(db, start, stop=None):

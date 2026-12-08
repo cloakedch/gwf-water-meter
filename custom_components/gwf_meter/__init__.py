@@ -42,7 +42,6 @@ from .model import (
     reading_reminder_dates,
     reading_reminder_day,
 )
-from .statistic_migration import async_migrate_statistics
 from .statistics_export import missing_ranges, write_batch
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -87,7 +86,6 @@ class Meter:
         self.flow = Flow()
         self.flow_rate = self.sustained = None
         self.export_checked = False
-        self.statistics_ready = False
         self.active = True
         self.notification_text = {}
         self.mobile = MobileAlerts(hass, entry)
@@ -301,9 +299,6 @@ class Meter:
         async with self.export_lock:
             if not self.active:
                 return
-            if not self.statistics_ready:
-                await async_migrate_statistics(self.hass)
-                self.statistics_ready = True
             first = await self.job(self.archive.first_hour)
             if first is None:
                 return
@@ -407,41 +402,11 @@ async def async_setup(hass, config):
     return True
 
 
-async def async_migrate_entry(hass, entry):
-    """Keep registry rows, entity IDs, user customizations and history when upgrading registry identifiers."""
-    if entry.version != 1:
-        return False
-    suffixes = {
-        "dauerverbrauch": "continuous_use",
-        "speichern": "save_reading",
-        "eingabe": "enter_meter_reading",
-        "wassertarif": "water_tariff",
-        "volume": "meter_reading",
-        "vorschau": "reading_deviation",
-        "vorschau_prozent": "reading_deviation_percent",
-        "durchfluss": "water_flow",
-        "factor": "calibration_factor",
-    }
-    prefix = f"{entry.entry_id}_"
-
-    @callback
-    def migrate_entity(entity):
-        if entity.platform == DOMAIN and entity.unique_id.startswith(prefix):
-            if suffix := suffixes.get(entity.unique_id.removeprefix(prefix)):
-                return {"new_unique_id": prefix + suffix}
-        return None
-
-    await er.async_migrate_entries(hass, entry.entry_id, migrate_entity)
-    hass.config_entries.async_update_entry(entry, version=2)
-    return True
-
-
 async def async_setup_entry(hass, entry):
     meter = Meter(hass, entry)
     meter.notification_text = await async_get_translations(
         hass, hass.config.language, "issues", {DOMAIN}
     )
-    await meter.job(meter.archive.migrate_from, hass.config.path("gwf_wasser.sqlite3"))
     await meter.job(meter.archive.init)
     first = now_ms()
     await meter.job(meter.archive.resume, first)

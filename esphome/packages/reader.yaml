@@ -6,19 +6,6 @@ substitutions:
 packages:
   raw_consumption: !include raw-consumption.yaml
 
-esphome:
-  on_boot:
-    - priority: 790
-      then:
-        - lambda: |-
-            // Recover the v1 ESP32 flash checkpoint after restoring the new global.
-            if (id(total_pulses) == 0) {
-              constexpr uint32_t old_key = 1944399030U ^ 972470570U;
-              auto preference = esphome::global_preferences->make_preference<uint64_t>(old_key);
-              uint64_t saved = 0;
-              if (preference.load(&saved)) id(total_pulses) = saved;
-            }
-
 logger:
   level: WARN
 
